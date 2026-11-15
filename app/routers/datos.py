@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.historico import datasets_historicos
 from app.models import Hospital, Oportunidad
-from app.routers.analisis import filtros_comunes, validar_anios
+from app.routers.analisis import DESC_TIPO, PATRON_TIPO, filtros_comunes, lista_tipos, validar_anios
 from app.schemas import HospitalOut, OportunidadOut, Pagina
 
 router = APIRouter(tags=["datos"])
@@ -15,7 +15,7 @@ router = APIRouter(tags=["datos"])
 def hospitales(
     depto: str | None = Query(None, description="Departamento, sin importar mayúsculas"),
     municipio: str | None = Query(None, description="Municipio, sin importar mayúsculas"),
-    tipo: str | None = Query(None, pattern="^(hospital|subred|red|ips)$"),
+    tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
@@ -26,7 +26,7 @@ def hospitales(
     if municipio:
         consulta = consulta.where(func.lower(Hospital.municipio) == municipio.lower())
     if tipo:
-        consulta = consulta.where(Hospital.tipo == tipo)
+        consulta = consulta.where(Hospital.tipo.in_(lista_tipos(tipo)))
     historicos = datasets_historicos(session)
     return [
         HospitalOut.model_validate(h).model_copy(update={"historico": h.dataset_id in historicos})
@@ -44,7 +44,7 @@ def oportunidad(
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'gine'"),
     depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
     municipio: str | None = Query(None, description="Municipio exacto, sin importar mayúsculas"),
-    tipo: str | None = Query(None, pattern="^(hospital|subred|red|ips)$"),
+    tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
     hospital_id: int | None = None,
     definicion: str | None = Query(None, pattern="^(solicitud|fecha_deseada)$"),
     desde_anio: int | None = Query(None, ge=2000, le=2100, description="Desde este año, inclusive"),

@@ -21,7 +21,7 @@ datos.gov.co y portal de Bogotá (un dataset por hospital, red o subred, más Cl
 | `GET /docs` | Documentación interactiva (OpenAPI) |
 | `GET /health` | Estado de la API y de la base de datos |
 | `GET /estado` | Hospitales, registros, última carga del ETL y latencia p50/p95 |
-| `GET /hospitales?depto=&municipio=&tipo=&limit=&offset=` | Unidades incluidas: hospitales, redes, subredes e IPS (100 por página, máximo 1000) |
+| `GET /hospitales?depto=&municipio=&tipo=&limit=&offset=` | Unidades incluidas: hospitales, redes, subredes e IPS (100 por página, máximo 1000). `tipo` admite varios valores separados por coma, p. ej. `tipo=hospital,red,subred`, en todos los endpoints |
 | `GET /especialidades` | Especialidades disponibles |
 | `GET /oportunidad?especialidad=&depto=&municipio=&tipo=&hospital_id=&definicion=&desde_anio=&hasta_anio=&limit=&offset=` | Días promedio de espera por unidad, especialidad y periodo |
 | `GET /resumen?agrupar_por=&especialidad=&depto=&municipio=&tipo=&definicion=&granularidad=&desde_anio=&hasta_anio=&limit=&offset=` | Promedio de espera agrupado por municipio, especialidad y año (o lo que diga `agrupar_por`) |
@@ -161,7 +161,7 @@ datos.gov.co and Bogotá's portal (one dataset per hospital, network or sub-netw
 | `GET /docs` | Interactive OpenAPI docs |
 | `GET /health` | API and database health |
 | `GET /estado` | Hospitals, records, last ETL run and p50/p95 latency |
-| `GET /hospitales?depto=&municipio=&tipo=&limit=&offset=` | Units included: hospitals, networks, sub-networks and IPS (100 per page, max 1000) |
+| `GET /hospitales?depto=&municipio=&tipo=&limit=&offset=` | Units included: hospitals, networks, sub-networks and IPS (100 per page, max 1000). `tipo` accepts several comma-separated values, e.g. `tipo=hospital,red,subred`, on every endpoint |
 | `GET /especialidades` | Available specialties |
 | `GET /oportunidad?especialidad=&depto=&municipio=&tipo=&hospital_id=&definicion=&desde_anio=&hasta_anio=&limit=&offset=` | Average waiting days by unit, specialty and period |
 | `GET /resumen?agrupar_por=&especialidad=&depto=&municipio=&tipo=&definicion=&granularidad=&desde_anio=&hasta_anio=&limit=&offset=` | Average wait grouped by municipality, specialty and year (or whatever `agrupar_por` says) |

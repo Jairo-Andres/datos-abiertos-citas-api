@@ -15,7 +15,13 @@ from app.schemas import Ranking, RankingGrupo, RankingItem, Resumen, ResumenItem
 
 router = APIRouter(tags=["análisis"])
 
-PATRON_TIPO = "^(hospital|subred|red|ips)$"
+# Uno o varios tipos separados por coma, p. ej. "hospital,red,subred" (todo menos las IPS de Clicsalud).
+PATRON_TIPO = "^(hospital|subred|red|ips)(,(hospital|subred|red|ips))*$"
+DESC_TIPO = "Uno o varios, separados por coma: hospital, red, subred, ips"
+
+
+def lista_tipos(tipo: str | None) -> list[str]:
+    return sorted({t for t in (tipo or "").split(",") if t})
 PATRON_DEFINICION = "^(solicitud|fecha_deseada)$"
 PATRON_GRANULARIDAD = "^(mes|trimestre|semestre)$"
 
@@ -61,7 +67,7 @@ def filtros_comunes(
     if municipio:
         filtros.append(func.lower(Hospital.municipio) == municipio.lower())
     if tipo:
-        filtros.append(Hospital.tipo == tipo)
+        filtros.append(Hospital.tipo.in_(lista_tipos(tipo)))
     if definicion:
         filtros.append(Oportunidad.definicion == definicion)
     if granularidad:
@@ -84,7 +90,7 @@ def resumen(
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'odonto'"),
     depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
     municipio: str | None = Query(None, description="Municipio exacto, sin importar mayúsculas"),
-    tipo: str | None = Query(None, pattern=PATRON_TIPO),
+    tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
     definicion: str | None = Query(None, pattern=PATRON_DEFINICION),
     granularidad: str | None = Query(None, pattern=PATRON_GRANULARIDAD),
     desde_anio: int | None = Query(None, ge=2000, le=2100, description="Desde este año, inclusive"),
@@ -165,7 +171,7 @@ def _mediana(valores: list[float] | None) -> float | None:
 @router.get("/ranking", response_model=Ranking)
 def ranking(
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'pedia'"),
-    tipo: str | None = Query(None, pattern=PATRON_TIPO),
+    tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
     depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
     definicion: str | None = Query(None, pattern=PATRON_DEFINICION),
     granularidad: str | None = Query(None, pattern=PATRON_GRANULARIDAD),

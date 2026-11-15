@@ -86,3 +86,13 @@ def test_oportunidad_filtra_por_tipo_y_municipio(client):
     assert ips["total"] == 1 and ips["items"][0]["tipo"] == "ips"
     assert client.get("/oportunidad", params={"municipio": "neiva"}).json()["total"] == 1
     assert client.get("/oportunidad", params={"tipo": "hospital"}).json()["total"] == 3
+
+
+def test_tipo_admite_varios_valores(client):
+    _agregar_ips(client)
+    assert {h["tipo"] for h in client.get("/hospitales", params={"tipo": "hospital,ips"}).json()} == {"hospital", "ips"}
+    assert client.get("/oportunidad", params={"tipo": "hospital,red,subred"}).json()["total"] == 3
+    assert client.get("/resumen", params={"agrupar_por": "tipo", "tipo": "ips,hospital"}).json()["total"] >= 2
+    assert client.get("/ranking", params={"tipo": "red,subred"}).json()["grupos"] == []
+    assert client.get("/oportunidad", params={"tipo": "hospital,"}).status_code == 422
+    assert client.get("/oportunidad", params={"tipo": "hospital,otro"}).status_code == 422
