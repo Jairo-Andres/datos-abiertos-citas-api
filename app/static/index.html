@@ -50,13 +50,18 @@
 
   <section aria-labelledby="t-ej">
     <h2 id="t-ej" style="font-size:1rem">Pruébala en vivo</h2>
+    <p><code>/resumen</code> promedia por municipio, especialidad y año (ponderado por citas cuando la fuente las publica). <code>/ranking</code> lista las unidades con más días de espera por especialidad, con el dato más reciente de cada una. Ninguno mezcla definiciones de espera ni periodos de distinta duración.</p>
     <div id="ejemplos"></div>
   </section>
 
   <footer>Fuente: <a href="https://www.datos.gov.co">datos.gov.co</a>, indicadores de la Resolución 1552 de 2013 publicados por cada hospital. Si la página tarda en responder, el servidor gratuito se está despertando.</footer>
 </main>
 <script>
-  const ejemplos = ["/health", "/hospitales", "/especialidades", "/oportunidad?limit=5"];
+  const ejemplos = [
+    "/health", "/hospitales?limit=5", "/especialidades", "/oportunidad?limit=5",
+    "/resumen?agrupar_por=especialidad,anio&municipio=bogot%C3%A1&limit=5",
+    "/ranking?especialidad=medicina%20general&limit=3",
+  ];
   const cont = document.getElementById("ejemplos");
   for (const ruta of ejemplos) {
     const div = document.createElement("div");

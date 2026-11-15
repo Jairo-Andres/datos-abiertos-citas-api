@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from app.config import APP_VERSION
 from app.db import Base, engine
 from app.observability import LatenciaMiddleware, configurar_logs
-from app.routers import datos, health
+from app.routers import analisis, datos, health
 
 STATIC = Path(__file__).parent / "static"
 
@@ -30,6 +30,7 @@ app.add_middleware(LatenciaMiddleware, logger=configurar_logs())
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
 app.include_router(health.router)
 app.include_router(datos.router)
+app.include_router(analisis.router)
 
 
 @app.get("/", include_in_schema=False)

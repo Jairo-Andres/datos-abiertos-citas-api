@@ -1,0 +1,185 @@
+"""Agregados sobre /oportunidad que respetan la comparabilidad: nunca mezclan definiciones de espera
+(`solicitud` y `fecha_deseada`) ni granularidades (mes, trimestre, semestre) en un mismo número."""
+
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import case, extract, func, select
+from sqlalchemy.orm import Session
+
+from app.db import get_session
+from app.models import Hospital, Oportunidad
+from app.schemas import Ranking, RankingGrupo, RankingItem, Resumen, ResumenItem
+
+router = APIRouter(tags=["análisis"])
+
+PATRON_TIPO = "^(hospital|subred|red|ips)$"
+PATRON_DEFINICION = "^(solicitud|fecha_deseada)$"
+PATRON_GRANULARIDAD = "^(mes|trimestre|semestre)$"
+
+ANIO = extract("year", Oportunidad.periodo)
+CAMPOS_GRUPO = {
+    "departamento": Hospital.departamento,
+    "municipio": Hospital.municipio,
+    "especialidad": Oportunidad.especialidad,
+    "anio": ANIO,
+    "tipo": Hospital.tipo,
+}
+
+
+def filtros_comunes(
+    especialidad: str | None = None,
+    depto: str | None = None,
+    municipio: str | None = None,
+    tipo: str | None = None,
+    definicion: str | None = None,
+    granularidad: str | None = None,
+    desde_anio: int | None = None,
+    hasta_anio: int | None = None,
+) -> list:
+    filtros = []
+    if especialidad:
+        filtros.append(func.lower(Oportunidad.especialidad).contains(especialidad.lower()))
+    if depto:
+        filtros.append(func.lower(Hospital.departamento) == depto.lower())
+    if municipio:
+        filtros.append(func.lower(Hospital.municipio) == municipio.lower())
+    if tipo:
+        filtros.append(Hospital.tipo == tipo)
+    if definicion:
+        filtros.append(Oportunidad.definicion == definicion)
+    if granularidad:
+        filtros.append(Oportunidad.granularidad == granularidad)
+    # Rango por fechas (no por extract) para que use el índice de periodo.
+    if desde_anio is not None:
+        filtros.append(Oportunidad.periodo >= date(desde_anio, 1, 1))
+    if hasta_anio is not None:
+        filtros.append(Oportunidad.periodo < date(hasta_anio + 1, 1, 1))
+    return filtros
+
+
+@router.get("/resumen", response_model=Resumen)
+def resumen(
+    agrupar_por: str = Query(
+        "municipio,especialidad,anio",
+        description="Campos separados por coma: departamento, municipio, especialidad, anio, tipo. "
+                    "Siempre se agrupa además por definicion y granularidad.",
+    ),
+    especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'odonto'"),
+    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
+    municipio: str | None = Query(None, description="Municipio exacto, sin importar mayúsculas"),
+    tipo: str | None = Query(None, pattern=PATRON_TIPO),
+    definicion: str | None = Query(None, pattern=PATRON_DEFINICION),
+    granularidad: str | None = Query(None, pattern=PATRON_GRANULARIDAD),
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_session),
+):
+    """Promedio de días de espera por grupo. Ponderado por citas cuando todos los registros del grupo
+    traen citas; promedio simple si no (por ejemplo, Bogotá no publica citas). `metodo` dice cuál se usó."""
+    campos = [c.strip() for c in agrupar_por.split(",") if c.strip()]
+    invalidos = [c for c in campos if c not in CAMPOS_GRUPO]
+    if not campos or invalidos or len(set(campos)) != len(campos):
+        raise HTTPException(422, f"agrupar_por admite, sin repetir: {', '.join(CAMPOS_GRUPO)}")
+
+    claves = [CAMPOS_GRUPO[c].label(c) for c in campos]
+    grupo = [*claves, Oportunidad.definicion, Oportunidad.granularidad]
+    consulta = (
+        select(
+            *grupo,
+            func.count(Oportunidad.id).label("registros"),
+            func.count(Oportunidad.citas).label("registros_con_citas"),
+            func.sum(Oportunidad.citas).label("citas"),
+            func.sum(Oportunidad.dias_espera * Oportunidad.citas).label("dias_por_citas"),
+            func.avg(Oportunidad.dias_espera).label("promedio_simple"),
+            func.count(Oportunidad.hospital_id.distinct()).label("unidades"),
+        )
+        .join(Hospital)
+        .where(*filtros_comunes(especialidad, depto, municipio, tipo, definicion, granularidad))
+        .group_by(*grupo)
+    )
+    total = session.scalar(select(func.count()).select_from(consulta.subquery()))
+    filas = session.execute(consulta.order_by(*grupo).limit(limit).offset(offset)).all()
+
+    items = []
+    for f in filas:
+        ponderado = f.registros_con_citas == f.registros and (f.citas or 0) > 0
+        dias = f.dias_por_citas / f.citas if ponderado else f.promedio_simple
+        items.append(ResumenItem(
+            grupo={c: (int(getattr(f, c)) if c == "anio" else getattr(f, c)) for c in campos},
+            definicion=f.definicion,
+            granularidad=f.granularidad,
+            dias_espera=round(float(dias), 2),
+            metodo="ponderado" if ponderado else "simple",
+            registros=f.registros,
+            registros_con_citas=f.registros_con_citas,
+            citas=None if f.citas is None else int(f.citas),
+            unidades=f.unidades,
+        ))
+    return Resumen(agrupar_por=campos, total=total, limit=limit, offset=offset, items=items)
+
+
+@router.get("/ranking", response_model=Ranking)
+def ranking(
+    especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'pedia'"),
+    tipo: str | None = Query(None, pattern=PATRON_TIPO),
+    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
+    definicion: str | None = Query(None, pattern=PATRON_DEFINICION),
+    granularidad: str | None = Query(None, pattern=PATRON_GRANULARIDAD),
+    desde_anio: int | None = Query(
+        None, ge=2000, le=2100,
+        description="Primer año a considerar. Por defecto, el año actual menos 2 (periodo reciente).",
+    ),
+    limit: int = Query(10, ge=1, le=100, description="Unidades por grupo"),
+    session: Session = Depends(get_session),
+):
+    """Unidades con más días de espera, por especialidad, definición y granularidad. De cada unidad se
+    toma su periodo más reciente dentro de la ventana de años; el campo `periodo` dice cuál fue."""
+    desde = desde_anio if desde_anio is not None else date.today().year - 2
+    hasta = None
+    filtros = filtros_comunes(especialidad, depto, None, tipo, definicion, granularidad, desde, hasta)
+    serie = (Oportunidad.especialidad, Oportunidad.definicion, Oportunidad.granularidad)
+
+    # 1) El registro más reciente de cada unidad en cada serie comparable.
+    recientes = (
+        select(
+            Oportunidad.hospital_id, *serie, Oportunidad.periodo, Oportunidad.dias_espera, Oportunidad.citas,
+            func.row_number().over(partition_by=(Oportunidad.hospital_id, *serie),
+                                   order_by=Oportunidad.periodo.desc()).label("rn"),
+        )
+        .join(Hospital)
+        .where(*filtros)
+        .subquery()
+    )
+    # 2) Posición de cada unidad dentro de su serie, de mayor a menor espera.
+    r = recientes.c
+    orden = (
+        select(
+            r.hospital_id, r.especialidad, r.definicion, r.granularidad, r.periodo, r.dias_espera, r.citas,
+            func.row_number().over(partition_by=(r.especialidad, r.definicion, r.granularidad),
+                                   order_by=(r.dias_espera.desc(), r.hospital_id)).label("posicion"),
+            func.count().over(partition_by=(r.especialidad, r.definicion, r.granularidad)).label("unidades"),
+        )
+        .where(r.rn == 1)
+        .subquery()
+    )
+    o = orden.c
+    filas = session.execute(
+        select(o, Hospital.nombre, Hospital.tipo, Hospital.departamento, Hospital.municipio)
+        .join(Hospital, Hospital.id == o.hospital_id)
+        .where(o.posicion <= limit)
+        .order_by(o.especialidad, o.definicion, o.granularidad, o.posicion)
+    ).all()
+
+    grupos: dict[tuple, RankingGrupo] = {}
+    for f in filas:
+        clave = (f.especialidad, f.definicion, f.granularidad)
+        if clave not in grupos:
+            grupos[clave] = RankingGrupo(especialidad=f.especialidad, definicion=f.definicion,
+                                         granularidad=f.granularidad, unidades=f.unidades, ranking=[])
+        grupos[clave].ranking.append(RankingItem(
+            posicion=f.posicion, hospital_id=f.hospital_id, hospital=f.nombre, tipo=f.tipo,
+            departamento=f.departamento, municipio=f.municipio, periodo=f.periodo,
+            dias_espera=f.dias_espera, citas=f.citas,
+        ))
+    return Ranking(desde_anio=desde, hasta_anio=hasta, grupos=list(grupos.values()))
