@@ -12,6 +12,7 @@ class HospitalOut(BaseModel):
     departamento: str
     municipio: str
     fuente_url: str
+    historico: bool = False  # True si su fuente principal dejó de publicar antes de 2023 (Clicsalud)
 
 
 class OportunidadOut(BaseModel):
@@ -25,6 +26,7 @@ class OportunidadOut(BaseModel):
     definicion: str
     dias_espera: float
     citas: int | None
+    historico: bool  # True si el registro viene de una fuente que terminó antes de 2023 (Clicsalud)
 
 
 class Pagina(BaseModel):
@@ -44,6 +46,7 @@ class ResumenItem(BaseModel):
     registros_con_citas: int
     citas: int | None
     unidades: int
+    historico: bool  # True si todos los registros del grupo vienen de fuentes que terminaron antes de 2023
 
 
 class Resumen(BaseModel):
@@ -64,6 +67,7 @@ class RankingItem(BaseModel):
     periodo: date
     dias_espera: float
     citas: int | None
+    historico: bool
 
 
 class RankingGrupo(BaseModel):

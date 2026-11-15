@@ -50,7 +50,7 @@
 
   <section aria-labelledby="t-ej">
     <h2 id="t-ej" style="font-size:1rem">Pruébala en vivo</h2>
-    <p><code>/resumen</code> promedia por municipio, especialidad y año (ponderado por citas cuando la fuente las publica). <code>/ranking</code> lista las unidades con más días de espera por especialidad, con el dato más reciente de cada una. Ninguno mezcla definiciones de espera ni periodos de distinta duración.</p>
+    <p><code>/resumen</code> promedia por municipio, especialidad y año (ponderado por citas cuando la fuente las publica). <code>/ranking</code> lista las unidades con más días de espera por especialidad, con el dato más reciente de cada una. Ninguno mezcla definiciones de espera ni periodos de distinta duración. El campo <code>historico</code> marca los datos de fuentes que dejaron de publicar antes de 2023 (Clicsalud); <code>desde_anio</code> y <code>hasta_anio</code> filtran por año.</p>
     <div id="ejemplos"></div>
   </section>
 
@@ -59,7 +59,7 @@
 <script>
   const ejemplos = [
     "/health", "/hospitales?limit=5", "/especialidades", "/oportunidad?limit=5",
-    "/resumen?agrupar_por=especialidad,anio&municipio=bogot%C3%A1&limit=5",
+    "/resumen?agrupar_por=especialidad,anio&municipio=bogot%C3%A1&desde_anio=2023&limit=5",
     "/ranking?especialidad=medicina%20general&limit=3",
   ];
   const cont = document.getElementById("ejemplos");

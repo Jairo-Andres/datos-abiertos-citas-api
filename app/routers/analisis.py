@@ -8,6 +8,7 @@ from sqlalchemy import case, extract, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
+from app.historico import datasets_historicos
 from app.models import Hospital, Oportunidad
 from app.schemas import Ranking, RankingGrupo, RankingItem, Resumen, ResumenItem
 
@@ -25,6 +26,11 @@ CAMPOS_GRUPO = {
     "anio": ANIO,
     "tipo": Hospital.tipo,
 }
+
+
+def validar_anios(desde_anio: int | None, hasta_anio: int | None) -> None:
+    if desde_anio is not None and hasta_anio is not None and desde_anio > hasta_anio:
+        raise HTTPException(422, "desde_anio no puede ser mayor que hasta_anio")
 
 
 def filtros_comunes(
@@ -71,6 +77,8 @@ def resumen(
     tipo: str | None = Query(None, pattern=PATRON_TIPO),
     definicion: str | None = Query(None, pattern=PATRON_DEFINICION),
     granularidad: str | None = Query(None, pattern=PATRON_GRANULARIDAD),
+    desde_anio: int | None = Query(None, ge=2000, le=2100, description="Desde este año, inclusive"),
+    hasta_anio: int | None = Query(None, ge=2000, le=2100, description="Hasta este año, inclusive"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
@@ -81,6 +89,9 @@ def resumen(
     invalidos = [c for c in campos if c not in CAMPOS_GRUPO]
     if not campos or invalidos or len(set(campos)) != len(campos):
         raise HTTPException(422, f"agrupar_por admite, sin repetir: {', '.join(CAMPOS_GRUPO)}")
+    validar_anios(desde_anio, hasta_anio)
+    historicos = datasets_historicos(session)
+    es_historico = case((Oportunidad.dataset_id.in_(sorted(historicos)), 1), else_=0) if historicos else 0
 
     claves = [CAMPOS_GRUPO[c].label(c) for c in campos]
     grupo = [*claves, Oportunidad.definicion, Oportunidad.granularidad]
@@ -93,9 +104,11 @@ def resumen(
             func.sum(Oportunidad.dias_espera * Oportunidad.citas).label("dias_por_citas"),
             func.avg(Oportunidad.dias_espera).label("promedio_simple"),
             func.count(Oportunidad.hospital_id.distinct()).label("unidades"),
+            func.min(es_historico).label("historico"),
         )
         .join(Hospital)
-        .where(*filtros_comunes(especialidad, depto, municipio, tipo, definicion, granularidad))
+        .where(*filtros_comunes(especialidad, depto, municipio, tipo, definicion, granularidad,
+                                desde_anio, hasta_anio))
         .group_by(*grupo)
     )
     total = session.scalar(select(func.count()).select_from(consulta.subquery()))
@@ -115,6 +128,7 @@ def resumen(
             registros_con_citas=f.registros_con_citas,
             citas=None if f.citas is None else int(f.citas),
             unidades=f.unidades,
+            historico=bool(f.historico),
         ))
     return Resumen(agrupar_por=campos, total=total, limit=limit, offset=offset, items=items)
 
@@ -130,13 +144,17 @@ def ranking(
         None, ge=2000, le=2100,
         description="Primer año a considerar. Por defecto, el año actual menos 2 (periodo reciente).",
     ),
+    hasta_anio: int | None = Query(None, ge=2000, le=2100, description="Último año a considerar, inclusive"),
     limit: int = Query(10, ge=1, le=100, description="Unidades por grupo"),
     session: Session = Depends(get_session),
 ):
     """Unidades con más días de espera, por especialidad, definición y granularidad. De cada unidad se
     toma su periodo más reciente dentro de la ventana de años; el campo `periodo` dice cuál fue."""
     desde = desde_anio if desde_anio is not None else date.today().year - 2
-    hasta = None
+    hasta = hasta_anio
+    if desde_anio is None and hasta is not None and hasta < desde:
+        desde = hasta - 2  # p. ej. hasta_anio=2021 sin desde_anio: los 3 años que terminan en 2021
+    validar_anios(desde, hasta)
     filtros = filtros_comunes(especialidad, depto, None, tipo, definicion, granularidad, desde, hasta)
     serie = (Oportunidad.especialidad, Oportunidad.definicion, Oportunidad.granularidad)
 
@@ -144,6 +162,7 @@ def ranking(
     recientes = (
         select(
             Oportunidad.hospital_id, *serie, Oportunidad.periodo, Oportunidad.dias_espera, Oportunidad.citas,
+            Oportunidad.dataset_id,
             func.row_number().over(partition_by=(Oportunidad.hospital_id, *serie),
                                    order_by=Oportunidad.periodo.desc()).label("rn"),
         )
@@ -156,6 +175,7 @@ def ranking(
     orden = (
         select(
             r.hospital_id, r.especialidad, r.definicion, r.granularidad, r.periodo, r.dias_espera, r.citas,
+            r.dataset_id,
             func.row_number().over(partition_by=(r.especialidad, r.definicion, r.granularidad),
                                    order_by=(r.dias_espera.desc(), r.hospital_id)).label("posicion"),
             func.count().over(partition_by=(r.especialidad, r.definicion, r.granularidad)).label("unidades"),
@@ -171,6 +191,7 @@ def ranking(
         .order_by(o.especialidad, o.definicion, o.granularidad, o.posicion)
     ).all()
 
+    historicos = datasets_historicos(session)
     grupos: dict[tuple, RankingGrupo] = {}
     for f in filas:
         clave = (f.especialidad, f.definicion, f.granularidad)
@@ -180,6 +201,6 @@ def ranking(
         grupos[clave].ranking.append(RankingItem(
             posicion=f.posicion, hospital_id=f.hospital_id, hospital=f.nombre, tipo=f.tipo,
             departamento=f.departamento, municipio=f.municipio, periodo=f.periodo,
-            dias_espera=f.dias_espera, citas=f.citas,
+            dias_espera=f.dias_espera, citas=f.citas, historico=f.dataset_id in historicos,
         ))
     return Ranking(desde_anio=desde, hasta_anio=hasta, grupos=list(grupos.values()))
