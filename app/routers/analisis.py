@@ -2,6 +2,7 @@
 (`solicitud` y `fecha_deseada`) ni granularidades (mes, trimestre, semestre) en un mismo número."""
 
 from datetime import date
+from statistics import median
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, extract, func, select
@@ -24,8 +25,17 @@ CAMPOS_GRUPO = {
     "municipio": Hospital.municipio,
     "especialidad": Oportunidad.especialidad,
     "anio": ANIO,
+    "periodo": Oportunidad.periodo,
     "tipo": Hospital.tipo,
 }
+
+
+def _valor_grupo(campo: str, valor):
+    if campo == "anio":
+        return int(valor)
+    if campo == "periodo":
+        return valor.isoformat() if isinstance(valor, date) else str(valor)
+    return valor
 
 
 def validar_anios(desde_anio: int | None, hasta_anio: int | None) -> None:
@@ -68,7 +78,7 @@ def filtros_comunes(
 def resumen(
     agrupar_por: str = Query(
         "municipio,especialidad,anio",
-        description="Campos separados por coma: departamento, municipio, especialidad, anio, tipo. "
+        description="Campos separados por coma: departamento, municipio, especialidad, anio, periodo, tipo. "
                     "Siempre se agrupa además por definicion y granularidad.",
     ),
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'odonto'"),
@@ -84,7 +94,9 @@ def resumen(
     session: Session = Depends(get_session),
 ):
     """Promedio de días de espera por grupo. Ponderado por citas cuando todos los registros del grupo
-    traen citas; promedio simple si no (por ejemplo, Bogotá no publica citas). `metodo` dice cuál se usó."""
+    traen citas; promedio simple si no (por ejemplo, Bogotá no publica citas). `metodo` dice cuál se usó.
+    `mediana_unidades` es la mediana entre unidades: primero el promedio simple de cada unidad en el grupo,
+    luego la mediana de esos valores (con agrupar_por=periodo, cada unidad aporta un solo dato)."""
     campos = [c.strip() for c in agrupar_por.split(",") if c.strip()]
     invalidos = [c for c in campos if c not in CAMPOS_GRUPO]
     if not campos or invalidos or len(set(campos)) != len(campos):
@@ -93,6 +105,7 @@ def resumen(
     historicos = datasets_historicos(session)
     es_historico = case((Oportunidad.dataset_id.in_(sorted(historicos)), 1), else_=0) if historicos else 0
 
+    filtros = filtros_comunes(especialidad, depto, municipio, tipo, definicion, granularidad, desde_anio, hasta_anio)
     claves = [CAMPOS_GRUPO[c].label(c) for c in campos]
     grupo = [*claves, Oportunidad.definicion, Oportunidad.granularidad]
     consulta = (
@@ -107,19 +120,30 @@ def resumen(
             func.min(es_historico).label("historico"),
         )
         .join(Hospital)
-        .where(*filtros_comunes(especialidad, depto, municipio, tipo, definicion, granularidad,
-                                desde_anio, hasta_anio))
+        .where(*filtros)
         .group_by(*grupo)
     )
     total = session.scalar(select(func.count()).select_from(consulta.subquery()))
     filas = session.execute(consulta.order_by(*grupo).limit(limit).offset(offset)).all()
+
+    # Mediana entre unidades. Se calcula en Python (igual en Postgres y SQLite) solo para los grupos de
+    # esta página: se acotan las filas a los valores del primer campo de agrupación que aparecen en ella.
+    medianas: dict[tuple, list[float]] = {}
+    if filas:
+        por_unidad = select(*grupo, func.avg(Oportunidad.dias_espera).label("v")).join(Hospital).where(*filtros)
+        valores = {getattr(f, campos[0]) for f in filas}
+        if None not in valores:
+            por_unidad = por_unidad.where(CAMPOS_GRUPO[campos[0]].in_(sorted(valores)))
+        for f in session.execute(por_unidad.group_by(*grupo, Oportunidad.hospital_id)).all():
+            clave = tuple(f[: len(grupo)])
+            medianas.setdefault(clave, []).append(f.v)
 
     items = []
     for f in filas:
         ponderado = f.registros_con_citas == f.registros and (f.citas or 0) > 0
         dias = f.dias_por_citas / f.citas if ponderado else f.promedio_simple
         items.append(ResumenItem(
-            grupo={c: (int(getattr(f, c)) if c == "anio" else getattr(f, c)) for c in campos},
+            grupo={c: _valor_grupo(c, getattr(f, c)) for c in campos},
             definicion=f.definicion,
             granularidad=f.granularidad,
             dias_espera=round(float(dias), 2),
@@ -128,9 +152,14 @@ def resumen(
             registros_con_citas=f.registros_con_citas,
             citas=None if f.citas is None else int(f.citas),
             unidades=f.unidades,
+            mediana_unidades=_mediana(medianas.get(tuple(f[: len(grupo)]))),
             historico=bool(f.historico),
         ))
     return Resumen(agrupar_por=campos, total=total, limit=limit, offset=offset, items=items)
+
+
+def _mediana(valores: list[float] | None) -> float | None:
+    return round(float(median(valores)), 2) if valores else None
 
 
 @router.get("/ranking", response_model=Ranking)

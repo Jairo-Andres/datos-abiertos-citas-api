@@ -37,7 +37,7 @@ class Pagina(BaseModel):
 
 
 class ResumenItem(BaseModel):
-    grupo: dict[str, str | int]  # los campos de agrupar_por con su valor, p. ej. {"municipio": "Neiva", "anio": 2024}
+    grupo: dict[str, str | int]  # campos de agrupar_por con su valor, p. ej. {"municipio": "Neiva", "anio": 2024}; periodo en ISO
     definicion: str
     granularidad: str
     dias_espera: float
@@ -46,6 +46,7 @@ class ResumenItem(BaseModel):
     registros_con_citas: int
     citas: int | None
     unidades: int
+    mediana_unidades: float | None  # mediana entre unidades del promedio de cada una en el grupo
     historico: bool  # True si todos los registros del grupo vienen de fuentes que terminaron antes de 2023
 
 

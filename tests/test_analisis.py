@@ -101,3 +101,35 @@ def test_ranking_por_defecto_usa_los_ultimos_anios(client):
     assert cuerpo["desde_anio"] == date.today().year - 2
     nombres = [i["hospital"] for i in cuerpo["grupos"][0]["ranking"]]
     assert "IPS vieja" not in nombres
+
+
+def test_resumen_por_periodo_con_mediana_entre_unidades(client):
+    _agregar([
+        ("IPS 1", "ips", "Antioquia", "Medellín", "Odontología", date(2021, 1, 1), "trimestre", "solicitud", 2, 100),
+        ("IPS 2", "ips", "Antioquia", "Medellín", "Odontología", date(2021, 1, 1), "trimestre", "solicitud", 4, 100),
+        ("IPS 3", "ips", "Antioquia", "Envigado", "Odontología", date(2021, 1, 1), "trimestre", "solicitud", 30, 10),
+        ("IPS 1", "ips", "Antioquia", "Medellín", "Odontología", date(2021, 4, 1), "trimestre", "solicitud", 6, 100),
+    ])
+    cuerpo = client.get("/resumen", params={"agrupar_por": "periodo", "tipo": "ips", "depto": "antioquia"}).json()
+    items = {i["grupo"]["periodo"]: i for i in cuerpo["items"]}
+    t1 = items["2021-01-01"]
+    assert t1["unidades"] == 3 and t1["mediana_unidades"] == 4
+    assert t1["dias_espera"] == 4.29  # (2*100 + 4*100 + 30*10) / 210
+    assert items["2021-04-01"]["mediana_unidades"] == 6
+    medellin = client.get("/resumen", params={"agrupar_por": "periodo", "municipio": "medellín"}).json()["items"]
+    assert medellin[0]["mediana_unidades"] == 3  # mediana de 2 y 4
+
+
+def test_mediana_promedia_cada_unidad_antes(client):
+    # Hospital A tiene dos meses de 2024 (12,5 y 8): su valor es 10,25; Hospital B aporta 20 (otra definición).
+    item = client.get("/resumen", params={"agrupar_por": "departamento,anio", "depto": "cauca"}).json()["items"][0]
+    assert item["unidades"] == 1 and item["mediana_unidades"] == 10.25
+
+
+def test_mediana_con_paginacion(client):
+    _agregar([("IPS 1", "ips", "Antioquia", "Medellín", "Odontología", date(2021, 1, 1), "trimestre", "solicitud", 2, 100)])
+    todos = client.get("/resumen", params={"agrupar_por": "municipio"}).json()["items"]
+    paginados = [client.get("/resumen", params={"agrupar_por": "municipio", "limit": 1, "offset": i}).json()["items"][0]
+                 for i in range(len(todos))]
+    assert [p["mediana_unidades"] for p in paginados] == [t["mediana_unidades"] for t in todos]
+    assert all(t["mediana_unidades"] is not None for t in todos)
