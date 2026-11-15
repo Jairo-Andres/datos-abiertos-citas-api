@@ -1,0 +1,25 @@
+name: Keepalive diario
+
+# Supabase pausa los proyectos gratis tras ~7 días sin actividad. Una consulta diaria la mantiene
+# despierta y, de paso, avisa (correo de fallo de GitHub) si el ETL lleva más de 8 días sin cargar
+# o si la API no responde.
+on:
+  schedule:
+    - cron: "17 13 * * *"  # todos los días, 8:17 a. m. hora de Colombia (minuto impar: menos cola)
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Consultar la base y la API
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m etl.keepalive --api https://datos-abiertos-citas-api.onrender.com

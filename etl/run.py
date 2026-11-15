@@ -4,6 +4,9 @@ Uso:
     python -m etl.run              # descarga de datos.gov.co y carga
     python -m etl.run --local      # usa los JSON ya descargados en data/raw (sin red)
     python -m etl.run --csv salida.csv   # además exporta el resultado unificado a CSV
+
+Códigos de salida: 0 todo bien; 1 al menos una fuente falló (las demás se cargan igual);
+2 la base de datos no respondió.
 """
 
 import argparse
@@ -38,7 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--csv", type=Path, help="exportar el resultado unificado a este CSV")
     args = parser.parse_args(argv)
     configurar_logs()
-    Base.metadata.create_all(engine)
+    try:
+        Base.metadata.create_all(engine)
+    except Exception as e:  # base pausada (Supabase), contraseña cambiada o red caída
+        log.error("base de datos no disponible", extra={"extra_campos": {"error": repr(e)}})
+        return 2
 
     total, ok, errores, partes = 0, 0, 0, []
     crudos: dict[str, list[dict]] = {}  # varias unidades pueden salir del mismo archivo (Bogotá)
@@ -78,7 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.csv and partes:
         pd.concat(partes).to_csv(args.csv, index=False)
     log.info("etl terminado", extra={"extra_campos": {"registros": total, "ok": ok, "errores": errores}})
-    return 1 if ok == 0 else 0
+    # Código distinto de 0 si falló cualquier fuente: GitHub Actions marca la ejecución en rojo y avisa
+    # por correo. Las fuentes que sí funcionaron ya quedaron cargadas.
+    return 0 if errores == 0 else 1
 
 
 if __name__ == "__main__":

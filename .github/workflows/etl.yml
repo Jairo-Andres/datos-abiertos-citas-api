@@ -20,7 +20,10 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python -m etl.run --csv data/oportunidad_unificada.csv
+      # Se sube aunque alguna fuente falle: el CSV trae las que sí se cargaron.
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
+          if-no-files-found: warn
           name: oportunidad-unificada
           path: data/oportunidad_unificada.csv

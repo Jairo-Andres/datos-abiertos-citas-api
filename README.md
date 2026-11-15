@@ -86,7 +86,7 @@ Sin `DATABASE_URL` todo usa SQLite en `data/local.db`. Con Docker se levanta Pos
 ## Despliegue (planes gratis)
 
 1. **Supabase (base de datos).** Crea un proyecto y copia la cadena de conexión en *Project Settings → Database → Connection string*, modo **Session pooler** (Render no tiene IPv6 y la conexión directa de Supabase la usa).
-2. **GitHub Actions (ETL).** En el repo: *Settings → Secrets and variables → Actions → New repository secret*, nombre `DATABASE_URL`, valor la cadena del paso 1. Corre el workflow **ETL semanal** a mano una vez (*Actions → ETL semanal → Run workflow*). Después corre solo cada lunes.
+2. **GitHub Actions (ETL).** En el repo: *Settings → Secrets and variables → Actions → New repository secret*, nombre `DATABASE_URL`, valor la cadena del paso 1. Corre el workflow **ETL semanal** a mano una vez (*Actions → ETL semanal → Run workflow*). Después corre solo cada lunes. El workflow **Keepalive diario** usa el mismo secreto: consulta la base todos los días para que Supabase no la pause y falla (GitHub te manda un correo) si la última carga del ETL tiene más de 8 días o si la API no responde.
 3. **Render (API).** *New → Web Service*, conecta este repo, elige **Docker** y el plan **Free**. En *Environment* agrega `DATABASE_URL`. En *Settings → Health Check Path* pon `/health`.
 
 Los secretos van solo en Render y en GitHub Secrets, nunca en el código. Copia `.env.example` a `.env` si quieres una base remota en local.
@@ -96,13 +96,25 @@ Los secretos van solo en Render y en GitHub Secrets, nunca en el código. Copia 
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
 | La primera petición tarda 30–60 s | Render duerme el servicio gratis tras ~15 min sin uso | Es normal; la landing lo avisa. Para la demo, abre la URL un minuto antes |
-| `/health` responde `"db": "error"` | Supabase pausó el proyecto (~7 días sin actividad) o cambió la contraseña | Reactívalo en el panel de Supabase y revisa `DATABASE_URL` en Render y en GitHub Secrets |
-| `/estado` muestra una última carga vieja | El workflow del ETL falló o GitHub lo desactivó (60 días sin commits en el repo) | Mira *Actions → ETL semanal*; si está desactivado, actívalo y córrelo a mano |
-| El ETL termina con `"errores": 1` o más | Un hospital cambió columnas o datos.gov.co no respondió | El log dice qué dataset falló (`fuente con error`); las demás fuentes sí se cargan. Ajusta su función en `etl/transformar.py` |
+| `/health` responde `"db": "error"`, o el ETL o el keepalive fallan con `base de datos no disponible` / `la base no respondió` | Supabase **pausó el proyecto** (plan gratis: ~7 días sin actividad) o cambió la contraseña | Ver *Supabase pausado* abajo |
+| Correo de GitHub: falló **Keepalive diario** | La base no respondió, el ETL lleva más de 8 días sin cargar o la API no responde | Abre la ejecución: la última línea `problema` dice cuál. Si es la base, ver abajo; si es el ETL, ver la fila siguiente |
+| `/estado` muestra una última carga vieja | El workflow del ETL falló o GitHub lo desactivó (60 días sin commits en el repo; el keepalive no cuenta como actividad) | Mira *Actions → ETL semanal*; si está desactivado, actívalo y córrelo a mano |
+| Correo de GitHub: falló **ETL semanal** (código de salida 1) | Alguna fuente falló aun después de 3 intentos (datos.gov.co caído o un hospital cambió columnas) | Las demás fuentes **sí se cargaron**. El log dice cuál falló (`fuente con error`); si fue la red, vuelve a correrlo; si cambió el formato, ajusta su función en `etl/transformar.py` |
 | Aparece una especialidad rara (en minúsculas o duplicada) | Un hospital escribió el nombre distinto | Agrega la equivalencia en `etl/especialidades.py` |
 | Render falla al construir | Cambió una dependencia | Revisa el job `docker` del CI, que construye la misma imagen |
 
 Los logs de la API y del ETL son JSON (una línea por evento): en Render están en *Logs* y en GitHub en la ejecución del workflow.
+
+### Supabase pausado: cómo reactivarlo
+
+Supabase pausa los proyectos gratis tras unos 7 días sin actividad. Así pasó el 9 de noviembre de 2026: la última carga era del 2 de noviembre y el ETL semanal (que esa semana corrió a las 21:19 UTC, unos 40 minutos después de cumplirse los 7 días) falló a los 14 segundos, todo indica que porque la base ya estaba pausada. El workflow **Keepalive diario** existe para evitarlo.
+
+1. Entra a [supabase.com/dashboard](https://supabase.com/dashboard), abre el proyecto y pulsa **Restore project** (tarda unos minutos). Los datos no se pierden; un proyecto pausado más de 90 días ya no se puede restaurar desde el panel.
+2. Revisa que la cadena de *Connect → Session pooler* siga igual a `DATABASE_URL` en Render y en GitHub Secrets (puede cambiar si se restaura en otro servidor).
+3. Corre a mano *Actions → ETL semanal → Run workflow* y luego *Actions → Keepalive diario → Run workflow*. Los dos deben quedar en verde y `/estado` debe mostrar la carga de hoy.
+4. Si el keepalive sigue en verde pero Supabase vuelve a pausar, revisa que el workflow no esté desactivado (*Actions → Keepalive diario*).
+
+Códigos de salida del ETL: `0` todo bien, `1` al menos una fuente falló (las demás se cargan), `2` la base no respondió.
 
 ## Estructura
 
@@ -111,7 +123,7 @@ app/        API FastAPI (rutas, modelos, logs y métricas de latencia, landing)
 etl/        fuentes, descarga, transformación por hospital y carga
 tests/      pytest de la API y del ETL
 docs/       fuentes, licencias y supuestos
-.github/    CI (tests + build Docker) y ETL semanal
+.github/    CI (tests + build Docker), ETL semanal y keepalive diario
 ```
 
 ## Licencia
@@ -198,7 +210,7 @@ Without `DATABASE_URL` everything uses SQLite at `data/local.db`. With Docker: `
 ### Deployment (free tiers)
 
 1. **Supabase (database).** Create a project and copy the connection string from *Project Settings → Database → Connection string*, **Session pooler** mode (Render has no IPv6, which Supabase's direct connection uses).
-2. **GitHub Actions (ETL).** In the repo: *Settings → Secrets and variables → Actions → New repository secret*, name `DATABASE_URL`. Run the **ETL semanal** workflow once by hand; it then runs every Monday.
+2. **GitHub Actions (ETL).** In the repo: *Settings → Secrets and variables → Actions → New repository secret*, name `DATABASE_URL`. Run the **ETL semanal** workflow once by hand; it then runs every Monday. The **Keepalive diario** workflow uses the same secret: it queries the database every day so Supabase does not pause it, and fails (GitHub emails you) if the last ETL run is older than 8 days or the API does not respond.
 3. **Render (API).** *New → Web Service*, connect this repo, choose **Docker** and the **Free** plan. Add `DATABASE_URL` under *Environment* and set *Health Check Path* to `/health`.
 
 Secrets live only in Render and GitHub Secrets, never in the code.
@@ -208,13 +220,25 @@ Secrets live only in Render and GitHub Secrets, never in the code.
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | First request takes 30–60 s | Render's free service sleeps after ~15 min idle | Expected; the landing page says so. Open the URL a minute before a demo |
-| `/health` returns `"db": "error"` | Supabase paused the project (~7 days idle) or the password changed | Restore it in Supabase and check `DATABASE_URL` in Render and GitHub Secrets |
-| `/estado` shows an old last ETL run | The ETL workflow failed or GitHub disabled it (60 days without commits) | Check *Actions → ETL semanal*; re-enable and run it by hand |
-| ETL ends with `"errores": 1` or more | A hospital changed its columns or datos.gov.co didn't respond | The log names the failing dataset (`fuente con error`); the others still load. Fix its function in `etl/transformar.py` |
+| `/health` returns `"db": "error"`, or the ETL or keepalive fail with `base de datos no disponible` / `la base no respondió` | Supabase **paused the project** (free tier: ~7 days idle) or the password changed | See *Supabase paused* below |
+| GitHub email: **Keepalive diario** failed | The database did not respond, the last ETL run is older than 8 days, or the API is down | Open the run: the last `problema` line says which. Database → see below; ETL → see next row |
+| `/estado` shows an old last ETL run | The ETL workflow failed or GitHub disabled it (60 days without commits; the keepalive does not count as activity) | Check *Actions → ETL semanal*; re-enable and run it by hand |
+| GitHub email: **ETL semanal** failed (exit code 1) | A source still failed after 3 attempts (datos.gov.co down or a hospital changed its columns) | The other sources **were loaded**. The log names the failing one (`fuente con error`); rerun it if it was the network, or fix its function in `etl/transformar.py` |
 | A strange specialty shows up | A hospital spelled it differently | Add the mapping in `etl/especialidades.py` |
 | Render build fails | A dependency changed | Check the CI `docker` job, which builds the same image |
 
 API and ETL logs are JSON lines: in Render under *Logs*, and in GitHub inside each workflow run.
+
+#### Supabase paused: how to restore it
+
+Supabase pauses free projects after about 7 days without activity. That happened on November 9, 2026: the last load was from November 2 and the weekly ETL (which ran at 21:19 UTC that week, about 40 minutes after the 7 days were up) failed after 14 seconds, most likely because the database was already paused. The **Keepalive diario** workflow exists to prevent it.
+
+1. Go to [supabase.com/dashboard](https://supabase.com/dashboard), open the project and click **Restore project** (takes a few minutes). Data is kept; a project paused for more than 90 days can no longer be restored from the dashboard.
+2. Check that the *Connect → Session pooler* string still matches `DATABASE_URL` in Render and GitHub Secrets.
+3. Run *Actions → ETL semanal → Run workflow* by hand, then *Actions → Keepalive diario → Run workflow*. Both should be green and `/estado` should show today's load.
+4. If the keepalive is green but Supabase pauses again, make sure the workflow is not disabled (*Actions → Keepalive diario*).
+
+ETL exit codes: `0` all good, `1` at least one source failed (the others are loaded), `2` the database did not respond.
 
 ### License
 
