@@ -126,3 +126,24 @@ def test_keepalive_falla_si_la_base_no_responde(monkeypatch):
 
     monkeypatch.setattr(keepalive, "revisar_base", caida)
     assert keepalive.main([]) == 1
+
+
+class TestSchema:
+    def test_nombres_validos_e_invalidos(self):
+        from app.db import validar_schema
+
+        assert validar_schema("citas_api") == "citas_api"
+        for malo in ("Citas", "citas-api", "x; drop table y", "1abc", ""):
+            with pytest.raises(ValueError):
+                validar_schema(malo)
+
+    def test_sqlite_ignora_el_schema(self):
+        from sqlalchemy import create_engine, inspect
+
+        from app.db import Base, preparar_schema, usar_schema
+
+        eng = create_engine("sqlite://")
+        usar_schema(eng, "citas_api")
+        preparar_schema(eng, "citas_api")
+        Base.metadata.create_all(eng)
+        assert "oportunidad" in inspect(eng).get_table_names()

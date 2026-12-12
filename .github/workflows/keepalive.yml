@@ -22,4 +22,6 @@ jobs:
       - name: Consultar la base y la API
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Variable de repo (Settings > Secrets and variables > Actions > Variables). Vacía = public.
+          DB_SCHEMA: ${{ vars.DB_SCHEMA }}
         run: python -m etl.keepalive --api https://datos-abiertos-citas-api.onrender.com

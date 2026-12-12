@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from app.db import Base, SessionLocal, engine
+from app.db import Base, SessionLocal, engine, preparar_schema
 from app.observability import JsonFormatter
 from etl.cargar import cargar_fuente, cargar_multiunidad, registrar_carga
 from etl.extraer import descargar, descargar_bogota, leer_local
@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     configurar_logs()
     try:
+        preparar_schema(engine)
         Base.metadata.create_all(engine)
     except Exception as e:  # base pausada (Supabase), contraseña cambiada o red caída
         log.error("base de datos no disponible", extra={"extra_campos": {"error": repr(e)}})

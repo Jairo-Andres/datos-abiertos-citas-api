@@ -19,6 +19,8 @@ jobs:
       - name: Descargar, transformar y cargar en Supabase
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Variable de repo (Settings > Secrets and variables > Actions > Variables). Vacía = public.
+          DB_SCHEMA: ${{ vars.DB_SCHEMA }}
         run: python -m etl.run --csv data/oportunidad_unificada.csv
       # Se sube aunque alguna fuente falle: el CSV trae las que sí se cargaron.
       - uses: actions/upload-artifact@v4

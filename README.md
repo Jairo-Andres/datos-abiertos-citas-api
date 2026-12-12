@@ -96,8 +96,10 @@ Sin `DATABASE_URL` todo usa SQLite en `data/local.db`. Con Docker se levanta Pos
 ## Despliegue (planes gratis)
 
 1. **Supabase (base de datos).** Crea un proyecto y copia la cadena de conexión en *Project Settings → Database → Connection string*, modo **Session pooler** (Render no tiene IPv6 y la conexión directa de Supabase la usa).
-2. **GitHub Actions (ETL).** En el repo: *Settings → Secrets and variables → Actions → New repository secret*, nombre `DATABASE_URL`, valor la cadena del paso 1. Corre el workflow **ETL semanal** a mano una vez (*Actions → ETL semanal → Run workflow*). Después corre solo cada lunes. El workflow **Keepalive diario** usa el mismo secreto: consulta la base todos los días para que Supabase no la pause y falla (GitHub te manda un correo) si la última carga del ETL tiene más de 8 días o si la API no responde.
-3. **Render (API).** *New → Web Service*, conecta este repo, elige **Docker** y el plan **Free**. En *Environment* agrega `DATABASE_URL`. En *Settings → Health Check Path* pon `/health`.
+2. **GitHub Actions (ETL).** En el repo: *Settings → Secrets and variables → Actions → New repository secret*, nombre `DATABASE_URL`, valor la cadena del paso 1. En la pestaña *Variables* crea `DB_SCHEMA` = `citas_api`. Corre el workflow **ETL semanal** a mano una vez (*Actions → ETL semanal → Run workflow*). Después corre solo cada lunes. El workflow **Keepalive diario** usa el mismo secreto: consulta la base todos los días para que Supabase no la pause y falla (GitHub te manda un correo) si la última carga del ETL tiene más de 8 días o si la API no responde.
+3. **Render (API).** *New → Web Service*, conecta este repo, elige **Docker** y el plan **Free**. En *Environment* agrega `DATABASE_URL` y `DB_SCHEMA` = `citas_api`. En *Settings → Health Check Path* pon `/health`.
+
+**Schema propio.** La base de Supabase se comparte con otros proyectos, así que las tablas de esta API viven en el schema `citas_api`. La API y el ETL lo crean si no existe (`CREATE SCHEMA IF NOT EXISTS`) y cada conexión fija `search_path` a ese schema. Sin `DB_SCHEMA`, las tablas van a `public`. Con SQLite (local y tests) la variable se ignora. Si `/health` responde pero los endpoints salen vacíos, revisa que `DB_SCHEMA` sea igual en Render y en GitHub.
 
 Los secretos van solo en Render y en GitHub Secrets, nunca en el código. Copia `.env.example` a `.env` si quieres una base remota en local.
 
@@ -228,8 +230,10 @@ Without `DATABASE_URL` everything uses SQLite at `data/local.db`. With Docker: `
 ### Deployment (free tiers)
 
 1. **Supabase (database).** Create a project and copy the connection string from *Project Settings → Database → Connection string*, **Session pooler** mode (Render has no IPv6, which Supabase's direct connection uses).
-2. **GitHub Actions (ETL).** In the repo: *Settings → Secrets and variables → Actions → New repository secret*, name `DATABASE_URL`. Run the **ETL semanal** workflow once by hand; it then runs every Monday. The **Keepalive diario** workflow uses the same secret: it queries the database every day so Supabase does not pause it, and fails (GitHub emails you) if the last ETL run is older than 8 days or the API does not respond.
-3. **Render (API).** *New → Web Service*, connect this repo, choose **Docker** and the **Free** plan. Add `DATABASE_URL` under *Environment* and set *Health Check Path* to `/health`.
+2. **GitHub Actions (ETL).** In the repo: *Settings → Secrets and variables → Actions → New repository secret*, name `DATABASE_URL`. Under the *Variables* tab create `DB_SCHEMA` = `citas_api`. Run the **ETL semanal** workflow once by hand; it then runs every Monday. The **Keepalive diario** workflow uses the same secret: it queries the database every day so Supabase does not pause it, and fails (GitHub emails you) if the last ETL run is older than 8 days or the API does not respond.
+3. **Render (API).** *New → Web Service*, connect this repo, choose **Docker** and the **Free** plan. Add `DATABASE_URL` and `DB_SCHEMA` = `citas_api` under *Environment* and set *Health Check Path* to `/health`.
+
+**Own schema.** The Supabase database is shared with other projects, so this API's tables live in the `citas_api` schema. The API and the ETL create it if missing (`CREATE SCHEMA IF NOT EXISTS`) and every connection sets `search_path` to it. Without `DB_SCHEMA` the tables go to `public`; SQLite (local and tests) ignores it. If `/health` works but endpoints come back empty, check that `DB_SCHEMA` matches in Render and GitHub.
 
 Secrets live only in Render and GitHub Secrets, never in the code.
 
