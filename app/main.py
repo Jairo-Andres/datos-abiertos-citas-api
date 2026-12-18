@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from app.config import APP_VERSION
-from app.db import Base, engine, preparar_schema
+from app.db import Base, activar_rls, engine, preparar_schema
 from app.observability import LatenciaMiddleware, configurar_logs
 from app.routers import analisis, datos, health
 
@@ -17,6 +17,7 @@ STATIC = Path(__file__).parent / "static"
 async def lifespan(_app: FastAPI):
     preparar_schema(engine)
     Base.metadata.create_all(engine)
+    activar_rls(engine, Base.metadata.sorted_tables)
     yield
 
 

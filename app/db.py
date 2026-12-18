@@ -42,6 +42,20 @@ def preparar_schema(eng, schema: str = DB_SCHEMA) -> None:
         con.execute(text(f"CREATE SCHEMA IF NOT EXISTS {validar_schema(schema)}"))
 
 
+def activar_rls(eng, tablas) -> None:
+    """Activa RLS (sin políticas) en las tablas que aún no lo tienen. La base de Supabase es compartida
+    y expone la API REST a los roles anon/authenticated: con RLS y sin políticas no ven ninguna fila.
+    La API y el ETL entran como dueño de las tablas (postgres), que no está sujeto a RLS."""
+    if eng.dialect.name != "postgresql":
+        return
+    with eng.begin() as con:
+        for t in tablas:
+            activo = con.execute(text("SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass(:t)"),
+                                 {"t": t.name}).scalar()
+            if activo is False:
+                con.execute(text(f'ALTER TABLE "{t.name}" ENABLE ROW LEVEL SECURITY'))
+
+
 engine = create_engine(_normalize(DATABASE_URL), pool_pre_ping=True)
 usar_schema(engine, DB_SCHEMA)
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
