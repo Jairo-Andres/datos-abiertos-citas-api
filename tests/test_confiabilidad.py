@@ -1,7 +1,9 @@
 """Reintentos de descarga, código de salida del ETL y keepalive."""
 
+import json
 from datetime import date, datetime, timedelta, timezone
 
+import json
 import pandas as pd
 import pytest
 import requests
@@ -147,3 +149,28 @@ class TestSchema:
         preparar_schema(eng, "citas_api")
         Base.metadata.create_all(eng)
         assert "oportunidad" in inspect(eng).get_table_names()
+
+
+class _RespHealth:
+    def __init__(self, status, cuerpo, headers):
+        self.status_code, self._cuerpo, self.headers = status, cuerpo, headers
+        self.ok = status < 400
+
+    def json(self):
+        if self._cuerpo is None:
+            raise json.JSONDecodeError("Expecting value", "", 0)
+        return self._cuerpo
+
+
+def test_keepalive_api_caida_por_render(monkeypatch):
+    """Render/Cloudflare responde 503/429 en HTML: no revienta y el mensaje dice de dónde vino."""
+    monkeypatch.setattr(keepalive.requests, "get", lambda *a, **k: _RespHealth(503, None, {"content-type": "text/html"}))
+    monkeypatch.setattr(keepalive.time, "sleep", lambda s: None)
+    problemas = keepalive.revisar_api("https://x.onrender.com", intentos=2)
+    assert len(problemas) == 1 and "HTTP 503 desde Render" in problemas[0] and "status.render.com" in problemas[0]
+
+
+def test_keepalive_api_ok(monkeypatch):
+    resp = _RespHealth(200, {"status": "ok", "db": "ok"}, {"content-type": "application/json"})
+    monkeypatch.setattr(keepalive.requests, "get", lambda *a, **k: resp)
+    assert keepalive.revisar_api("https://x.onrender.com") == []

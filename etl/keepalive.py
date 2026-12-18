@@ -43,19 +43,30 @@ def revisar_base(max_dias: int = MAX_DIAS_ETL, ahora: datetime | None = None) ->
     return problemas
 
 
-def revisar_api(url: str, intentos: int = 3, espera_s: float = 20) -> list[str]:
+def revisar_api(url: str, intentos: int = 4, espera_s: float = 30) -> list[str]:
+    """Pide /health. Distingue la API caída de la plataforma (Render/Cloudflare) respondiendo por ella:
+    un 5xx/429 en HTML sin cabecera x-render-origin-server nunca llegó al contenedor."""
+    ultimo = "sin respuesta"
     for intento in range(1, intentos + 1):
         try:
             r = requests.get(url.rstrip("/") + "/health", timeout=90)
-            cuerpo = r.json()
-            log.info("api", extra={"extra_campos": {"intento": intento, "http": r.status_code, "health": cuerpo}})
-            if r.ok and cuerpo.get("db") == "ok":
+            de_la_app = "x-render-origin-server" in r.headers or "json" in r.headers.get("content-type", "")
+            ultimo = f"HTTP {r.status_code}" + ("" if de_la_app else " desde Render/Cloudflare, no desde la API")
+            try:
+                cuerpo = r.json()
+            except (json.JSONDecodeError, ValueError):
+                cuerpo = None
+            log.info("api", extra={"extra_campos": {"intento": intento, "http": r.status_code,
+                                                    "de_la_app": de_la_app, "health": cuerpo}})
+            if r.ok and isinstance(cuerpo, dict) and cuerpo.get("db") == "ok":
                 return []
-        except (requests.RequestException, json.JSONDecodeError) as e:
-            log.warning("api sin respuesta", extra={"extra_campos": {"intento": intento, "error": repr(e)}})
+        except requests.RequestException as e:
+            ultimo = repr(e)
+            log.warning("api sin respuesta", extra={"extra_campos": {"intento": intento, "error": ultimo}})
         if intento < intentos:
             time.sleep(espera_s * intento)
-    return [f"{url}/health no respondió bien tras {intentos} intentos"]
+    pista = " (revisa https://status.render.com: puede ser una caída del plan gratis)" if "Render" in ultimo else ""
+    return [f"{url}/health no respondió bien tras {intentos} intentos; último: {ultimo}{pista}"]
 
 
 def main(argv: list[str] | None = None) -> int:
