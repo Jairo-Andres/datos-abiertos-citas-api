@@ -38,3 +38,9 @@ app.include_router(analisis.router)
 @app.get("/", include_in_schema=False)
 def landing():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/compartir.jpg", include_in_schema=False)
+def imagen_compartir():
+    """Vista previa del enlace en LinkedIn, WhatsApp y otras redes (og:image)."""
+    return FileResponse(STATIC / "compartir.jpg")
