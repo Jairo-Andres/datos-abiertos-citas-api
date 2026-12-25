@@ -48,6 +48,12 @@ def test_landing(client):
     assert r.status_code == 200 and "oportunidad de citas" in r.text
 
 
+def test_vista_previa_al_compartir(client):
+    assert "/compartir.jpg" in client.get("/").text
+    r = client.get("/compartir.jpg")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+
+
 def test_oportunidad_filtra_por_definicion(client):
     items = client.get("/oportunidad", params={"definicion": "fecha_deseada"}).json()["items"]
     assert [i["hospital"] for i in items] == ["Hospital B"]
