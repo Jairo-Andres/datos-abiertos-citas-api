@@ -27,6 +27,17 @@ def test_popayan():
     assert (f.especialidad, f.periodo, f.granularidad, f.dias_espera, f.citas) == ("Pediatría", date(2022, 1, 1), "mes", 3.14, 189)
 
 
+def test_popayan_deja_una_copia_si_la_fila_se_repite_identica():
+    def fila(mes, resultado, denominador="189"):
+        return {"a_o": "2026", "mes": mes, "nombre_del_indicador": "Tiempo promedio de espera para la asignación de cita de pediatría",
+                "meta": "5", "numerador": "594", "denominador": denominador, "resultado": resultado}
+
+    filas = [fila("Enero", "3.14"), fila("Enero", "3.14"),  # idénticas: se deja una
+             fila("Febrero", "3.14"), fila("Febrero", "5.00")]  # contradictorias: se descartan ambas
+    df = transformar(FUENTE["indicador_mensual_popayan"], filas)
+    assert list(zip(df["periodo"], df["dias_espera"])) == [(date(2026, 1, 1), 3.14)]
+
+
 def test_neiva_separa_definiciones_y_descarta_meses_duplicados():
     def fila(anio, mes, ind, res):
         texto = {"3.2": "Tiempo promedio de espera, según fecha en que se solicita la cita (3.2)/(3.1)",

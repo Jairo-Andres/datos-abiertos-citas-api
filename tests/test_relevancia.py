@@ -53,9 +53,17 @@ def test_resumen_historico_y_anios(client):
     assert marcas == {2020: True, 2021: True, 2024: False}
     reciente = client.get("/resumen", params={"agrupar_por": "municipio", "municipio": "neiva", "desde_anio": 2023}).json()
     assert reciente["total"] == 1 and reciente["items"][0]["dias_espera"] == 20
-    # Sin filtro de años, el grupo mezcla 2020, 2021 y 2024 (misma definición y granularidad): no es histórico
-    todo = client.get("/resumen", params={"agrupar_por": "municipio", "municipio": "neiva"}).json()["items"][0]
-    assert todo["historico"] is False and todo["registros"] == 3
+    # Sin filtro de años, la IPS (2020 y 2021) y el hospital (2024) van en grupos aparte: solo la IPS es histórica
+    todo = client.get("/resumen", params={"agrupar_por": "municipio", "municipio": "neiva"}).json()["items"]
+    assert {i["tipo"]: (i["historico"], i["registros"]) for i in todo} == {"ips": (True, 2), "hospital": (False, 1)}
+    # Un grupo del mismo tipo con una fuente histórica y otra vigente no es histórico
+    with db.SessionLocal() as s:
+        h = s.query(Hospital).filter_by(nombre="IPS Clicsalud").one()
+        s.add(Oportunidad(hospital_id=h.id, especialidad="Ginecología", periodo=date(2024, 1, 1), granularidad="trimestre",
+                          definicion="fecha_deseada", dias_espera=20, citas=10, dataset_id="vigente"))
+        s.commit()
+    mixto = client.get("/resumen", params={"agrupar_por": "municipio", "municipio": "neiva", "tipo": "ips"}).json()["items"][0]
+    assert mixto["historico"] is False and mixto["registros"] == 3
     assert client.get("/resumen", params={"desde_anio": 2025, "hasta_anio": 2024}).status_code == 422
 
 

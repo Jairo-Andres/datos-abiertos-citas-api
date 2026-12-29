@@ -133,3 +133,29 @@ def test_mediana_con_paginacion(client):
                  for i in range(len(todos))]
     assert [p["mediana_unidades"] for p in paginados] == [t["mediana_unidades"] for t in todos]
     assert all(t["mediana_unidades"] is not None for t in todos)
+
+
+def test_resumen_no_mezcla_tipos_de_unidad(client):
+    _agregar([("Red P", "red", "Risaralda", "Pereira", "Medicina general", date(2017, 1, 1), "semestre", "solicitud", 2, 100),
+              ("IPS P", "ips", "Risaralda", "Pereira", "Medicina general", date(2017, 1, 1), "semestre", "solicitud", 8, 300)])
+    cuerpo = client.get("/resumen", params={"municipio": "pereira"}).json()
+    assert cuerpo["total"] == 2
+    assert {i["tipo"]: (i["dias_espera"], i["mediana_unidades"]) for i in cuerpo["items"]} == {"red": (2, 2), "ips": (8, 8)}
+    # Con agrupar_por=tipo tampoco se duplican grupos.
+    por_tipo = client.get("/resumen", params={"municipio": "pereira", "agrupar_por": "tipo"}).json()
+    assert sorted((i["grupo"]["tipo"], i["tipo"]) for i in por_tipo["items"]) == [("ips", "ips"), ("red", "red")]
+
+
+def test_aviso_en_valores_por_verificar(client):
+    with db.SessionLocal() as s:
+        h = Hospital(nombre="Colón", departamento="Putumayo", municipio="Colón", dataset_id="dt6u-2gkm", fuente_url="u")
+        s.add(h)
+        s.flush()
+        s.add_all([Oportunidad(hospital_id=h.id, especialidad="Psiquiatría", periodo=p, granularidad="trimestre",
+                               definicion="solicitud", dias_espera=d, citas=960, dataset_id="dt6u-2gkm")
+                   for p, d in ((date(2026, 4, 1), 21), (date(2026, 7, 1), 2))])
+        s.commit()
+    items = client.get("/oportunidad", params={"municipio": "colón"}).json()["items"]
+    assert [bool(i["aviso"]) for i in items] == [True, False]
+    grupo = client.get("/ranking", params={"especialidad": "psiqui", "desde_anio": 2026}).json()["grupos"][0]
+    assert "Por verificar" in grupo["ranking"][0]["aviso"]

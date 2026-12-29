@@ -38,6 +38,7 @@ Revisión hecha el 5 de octubre de 2026 contra las fuentes originales (datos.gov
 ## Valores raros que se publican (no se pueden confirmar ni descartar)
 
 - **Colón 2026-T2:** en el mismo trimestre suben Anestesiología (3 a 20 días), Pediatría (3 a 17), Odontología (4 a 11), Radiología (12) y Medicina interna (11). Numerador ÷ denominador cuadra. Es el dato más reciente; puede ser real.
+- **Colón 2026-T3, Psiquiatría:** 2 días (1.650 ÷ 960), frente a 36–44 en 2025, 37 en 2026-T1 y 21 en 2026-T2. Numerador ÷ denominador cuadra, así que se publica, pero con el campo `aviso` en la API.
 - **Colón 2024-T2:** las columnas de máximo y mínimo de días no cuadran con el promedio. La API no usa esas columnas, así que no afecta.
 - **Colón, columna horas_promedio:** no guarda relación con el resultado en días (Psiquiatría: unas 168 horas frente a 44 días). No se usa.
 - **Neiva dic-2022:** 699 citas en vez de unas 8.900, con resultados de 14,9 y 4,7 días. Los dos indicadores son coherentes entre sí.

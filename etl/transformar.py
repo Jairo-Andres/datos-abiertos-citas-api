@@ -59,7 +59,11 @@ def indicador_mensual_popayan(filas: list[dict]) -> pd.DataFrame:
         "dias_espera": _num(df["resultado"]),
         "citas": _num(df["denominador"]),
     })
-    return _descartar_duplicados(out.dropna(subset=["dias_espera"]), ["especialidad", "periodo"], "5wj9-wrmj")
+    out = out.dropna(subset=["dias_espera"])
+    claves = ["especialidad", "periodo"]
+    repetidas = out.duplicated(claves + ["dias_espera", "citas"])
+    _avisar("5wj9-wrmj", "fila repetida idéntica en la fuente: se deja una", repetidas.sum())
+    return _descartar_duplicados(out[~repetidas], claves, "5wj9-wrmj")
 
 
 def indicador_mensual_neiva(filas: list[dict]) -> pd.DataFrame:

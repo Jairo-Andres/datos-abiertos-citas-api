@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.avisos import aviso
 from app.db import get_session
 from app.historico import datasets_historicos
 from app.models import Hospital, Oportunidad
@@ -77,6 +78,7 @@ def oportunidad(
             dias_espera=o.dias_espera,
             citas=o.citas,
             historico=o.dataset_id in historicos,
+            aviso=aviso(o.dataset_id, o.especialidad, o.periodo),
         )
         for o, h in filas
     ]

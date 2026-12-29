@@ -1,6 +1,7 @@
 from datetime import date
 
 import pandas as pd
+import pytest
 from sqlalchemy import func, select
 
 import app.db as db
@@ -83,3 +84,22 @@ def test_carga_multiunidad_reemplaza_y_borra_unidades_que_desaparecen():
         assert {h.tipo for h in s.scalars(select(Hospital).where(Hospital.nombre.like("IPS%")))} == {"ips"}
         assert s.scalar(select(func.count(Oportunidad.id)).where(Oportunidad.dataset_id == "cccc-3333")) == 2
         assert s.scalar(select(func.count(Oportunidad.id)).where(Oportunidad.dataset_id == "abcd-1234")) == 1
+
+
+def test_una_fuente_sin_filas_no_borra_lo_cargado():
+    from etl.cargar import FuenteVacia, cargar_multiunidad
+
+    multi = Fuente("cccc-3333", "Clicsalud", "", "", "x", tipo="ips", multiunidad=True)
+    ips = _df(2.0).assign(unidad="IPS A", departamento="Antioquia", municipio="Medellín")
+    db.Base.metadata.drop_all(db.engine)
+    db.Base.metadata.create_all(db.engine)
+    with db.SessionLocal() as s:
+        cargar_fuente(s, FUENTE, _df(3.0))
+        cargar_multiunidad(s, multi, ips)
+        s.commit()
+        for cargar, fuente, df in ((cargar_fuente, FUENTE, _df(3.0)), (cargar_multiunidad, multi, ips)):
+            with pytest.raises(FuenteVacia):
+                cargar(s, fuente, df.iloc[0:0])
+            s.commit()
+        assert s.scalar(select(func.count(Oportunidad.id))) == 2
+        assert s.scalar(select(func.count(Hospital.id))) == 2

@@ -1,5 +1,6 @@
 """Agregados sobre /oportunidad que respetan la comparabilidad: nunca mezclan definiciones de espera
-(`solicitud` y `fecha_deseada`) ni granularidades (mes, trimestre, semestre) en un mismo número."""
+(`solicitud` y `fecha_deseada`), granularidades (mes, trimestre, semestre) ni, en /resumen, tipos de unidad
+(hospital, red, subred, ips) en un mismo número."""
 
 from datetime import date
 from statistics import median
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, extract, func, select
 from sqlalchemy.orm import Session
 
+from app.avisos import aviso
 from app.db import get_session
 from app.historico import datasets_historicos
 from app.models import Hospital, Oportunidad
@@ -85,7 +87,7 @@ def resumen(
     agrupar_por: str = Query(
         "municipio,especialidad,anio",
         description="Campos separados por coma: departamento, municipio, especialidad, anio, periodo, tipo. "
-                    "Siempre se agrupa además por definicion y granularidad.",
+                    "Siempre se agrupa además por tipo, definicion y granularidad.",
     ),
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'odonto'"),
     depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
@@ -113,7 +115,9 @@ def resumen(
 
     filtros = filtros_comunes(especialidad, depto, municipio, tipo, definicion, granularidad, desde_anio, hasta_anio)
     claves = [CAMPOS_GRUPO[c].label(c) for c in campos]
-    grupo = [*claves, Oportunidad.definicion, Oportunidad.granularidad]
+    # El tipo va siempre: una red o una subred agrupa varias sedes y Clicsalud es lo que reportó cada IPS.
+    tipo_col = Hospital.tipo.label("tipo_unidad")
+    grupo = [*claves, tipo_col, Oportunidad.definicion, Oportunidad.granularidad]
     consulta = (
         select(
             *grupo,
@@ -150,6 +154,7 @@ def resumen(
         dias = f.dias_por_citas / f.citas if ponderado else f.promedio_simple
         items.append(ResumenItem(
             grupo={c: _valor_grupo(c, getattr(f, c)) for c in campos},
+            tipo=f.tipo_unidad,
             definicion=f.definicion,
             granularidad=f.granularidad,
             dias_espera=round(float(dias), 2),
@@ -237,5 +242,6 @@ def ranking(
             posicion=f.posicion, hospital_id=f.hospital_id, hospital=f.nombre, tipo=f.tipo,
             departamento=f.departamento, municipio=f.municipio, periodo=f.periodo,
             dias_espera=f.dias_espera, citas=f.citas, historico=f.dataset_id in historicos,
+            aviso=aviso(f.dataset_id, f.especialidad, f.periodo),
         ))
     return Ranking(desde_anio=desde, hasta_anio=hasta, grupos=list(grupos.values()))

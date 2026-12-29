@@ -6,8 +6,19 @@ from app.models import CargaETL, Hospital, Oportunidad
 from etl.fuentes import Fuente
 
 
+class FuenteVacia(ValueError):
+    """La fuente respondió, pero no quedó ninguna fila útil (p. ej. cambió un nombre o una columna)."""
+
+
+def _exigir_filas(fuente: Fuente, df: pd.DataFrame) -> None:
+    """Sin filas no se toca la base: borrar lo publicado sería perder datos buenos por un cambio de la fuente."""
+    if df.empty:
+        raise FuenteVacia(f"{fuente.dataset_id} ({fuente.hospital}): 0 registros; se conserva lo ya cargado")
+
+
 def cargar_fuente(session: Session, fuente: Fuente, df: pd.DataFrame) -> int:
     """Reemplaza los registros que esta fuente aportó a la unidad con lo que trae hoy (carga idempotente)."""
+    _exigir_filas(fuente, df)
     # Se identifica por nombre: un mismo dataset puede traer varias unidades (las subredes de Bogotá).
     hospital = session.scalars(select(Hospital).where(Hospital.nombre == fuente.hospital)).first()
     if hospital is None:
@@ -45,6 +56,7 @@ def cargar_fuente(session: Session, fuente: Fuente, df: pd.DataFrame) -> int:
 def cargar_multiunidad(session: Session, fuente: Fuente, df: pd.DataFrame) -> int:
     """Carga una fuente con muchas unidades (Clicsalud): crea o actualiza cada unidad, reemplaza todos los
     registros de ese dataset con una inserción por lotes y borra las unidades que ya no aparecen."""
+    _exigir_filas(fuente, df)
     existentes = {h.nombre: h for h in session.scalars(select(Hospital))}
     unidades = df[["unidad", "departamento", "municipio"]].drop_duplicates("unidad")
     for u in unidades.itertuples(index=False):
@@ -73,8 +85,7 @@ def cargar_multiunidad(session: Session, fuente: Fuente, df: pd.DataFrame) -> in
         }
         for f in df.itertuples(index=False)
     ]
-    if filas:
-        session.execute(insert(Oportunidad), filas)
+    session.execute(insert(Oportunidad), filas)
     vigentes = set(unidades["unidad"])
     for hospital in existentes.values():
         if hospital.dataset_id == fuente.dataset_id and hospital.nombre not in vigentes:

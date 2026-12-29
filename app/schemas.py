@@ -27,6 +27,7 @@ class OportunidadOut(BaseModel):
     dias_espera: float
     citas: int | None
     historico: bool  # True si el registro viene de una fuente que terminó antes de 2023 (Clicsalud)
+    aviso: str | None = None  # advertencia si el valor es inusual y no se pudo confirmar (docs/verificacion.md)
 
 
 class Pagina(BaseModel):
@@ -38,6 +39,7 @@ class Pagina(BaseModel):
 
 class ResumenItem(BaseModel):
     grupo: dict[str, str | int]  # campos de agrupar_por con su valor, p. ej. {"municipio": "Neiva", "anio": 2024}; periodo en ISO
+    tipo: str  # hospital, red, subred o ips: nunca se promedian juntos
     definicion: str
     granularidad: str
     dias_espera: float
@@ -69,6 +71,7 @@ class RankingItem(BaseModel):
     dias_espera: float
     citas: int | None
     historico: bool
+    aviso: str | None = None
 
 
 class RankingGrupo(BaseModel):
