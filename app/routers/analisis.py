@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.avisos import aviso
 from app.db import get_session
-from app.historico import datasets_historicos
+from app.busqueda import contiene, igual
+from app.historico import ANIO_CORTE, datasets_historicos
 from app.models import Hospital, Oportunidad
 from app.schemas import Ranking, RankingGrupo, RankingItem, Resumen, ResumenItem
 
@@ -63,11 +64,11 @@ def filtros_comunes(
 ) -> list:
     filtros = []
     if especialidad:
-        filtros.append(func.lower(Oportunidad.especialidad).contains(especialidad.lower()))
+        filtros.append(contiene(Oportunidad.especialidad, especialidad))
     if depto:
-        filtros.append(func.lower(Hospital.departamento) == depto.lower())
+        filtros.append(igual(Hospital.departamento, depto))
     if municipio:
-        filtros.append(func.lower(Hospital.municipio) == municipio.lower())
+        filtros.append(igual(Hospital.municipio, municipio))
     if tipo:
         filtros.append(Hospital.tipo.in_(lista_tipos(tipo)))
     if definicion:
@@ -90,8 +91,8 @@ def resumen(
                     "Siempre se agrupa además por tipo, definicion y granularidad.",
     ),
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'odonto'"),
-    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
-    municipio: str | None = Query(None, description="Municipio exacto, sin importar mayúsculas"),
+    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas ni tildes"),
+    municipio: str | None = Query(None, description="Municipio exacto, sin importar mayúsculas ni tildes"),
     tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
     definicion: str | None = Query(None, pattern=PATRON_DEFINICION),
     granularidad: str | None = Query(None, pattern=PATRON_GRANULARIDAD),
@@ -177,12 +178,12 @@ def _mediana(valores: list[float] | None) -> float | None:
 def ranking(
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'pedia'"),
     tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
-    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
+    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas ni tildes"),
     definicion: str | None = Query(None, pattern=PATRON_DEFINICION),
     granularidad: str | None = Query(None, pattern=PATRON_GRANULARIDAD),
     desde_anio: int | None = Query(
         None, ge=2000, le=2100,
-        description="Primer año a considerar. Por defecto, el año actual menos 2 (periodo reciente).",
+        description=f"Primer año a considerar. Por defecto, {ANIO_CORTE}: desde ahí los datos no son históricos.",
     ),
     hasta_anio: int | None = Query(None, ge=2000, le=2100, description="Último año a considerar, inclusive"),
     limit: int = Query(10, ge=1, le=100, description="Unidades por grupo"),
@@ -190,7 +191,7 @@ def ranking(
 ):
     """Unidades con más días de espera, por especialidad, definición y granularidad. De cada unidad se
     toma su periodo más reciente dentro de la ventana de años; el campo `periodo` dice cuál fue."""
-    desde = desde_anio if desde_anio is not None else date.today().year - 2
+    desde = desde_anio if desde_anio is not None else ANIO_CORTE
     hasta = hasta_anio
     if desde_anio is None and hasta is not None and hasta < desde:
         desde = hasta - 2  # p. ej. hasta_anio=2021 sin desde_anio: los 3 años que terminan en 2021

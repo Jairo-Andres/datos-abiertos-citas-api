@@ -98,7 +98,7 @@ def test_ranking_limit_tipo_y_ventana(client):
 def test_ranking_por_defecto_usa_los_ultimos_anios(client):
     _datos_ranking()
     cuerpo = client.get("/ranking", params={"especialidad": "medicina", "granularidad": "trimestre"}).json()
-    assert cuerpo["desde_anio"] == date.today().year - 2
+    assert cuerpo["desde_anio"] == 2023  # fijo: no cambia solo al empezar el año
     nombres = [i["hospital"] for i in cuerpo["grupos"][0]["ranking"]]
     assert "IPS vieja" not in nombres
 

@@ -29,7 +29,9 @@ datos.gov.co and Bogotá's portal (one dataset per hospital, network or sub-netw
 
 **`/resumen`** groups by the fields in `agrupar_por` (comma-separated: `departamento`, `municipio`, `especialidad`, `anio`, `periodo`, `tipo`; default `municipio,especialidad,anio`) and **always** also by `tipo`, `definicion` and `granularidad`, so numbers that can't be compared are never mixed. Each group returns `dias_espera`, `metodo` (`ponderado` = weighted by appointments when every record has them; `simple` otherwise, e.g. Bogotá), `registros`, `registros_con_citas`, `citas`, `unidades` and `mediana_unidades`: the median across units (first each unit's simple average within the group, then the median of those values). With `agrupar_por=periodo` each unit contributes one value, so it is the median across providers for each Clicsalud quarter or half-year: `/resumen?agrupar_por=periodo&tipo=ips&depto=Antioquia&especialidad=odonto`.
 
-**`/ranking`** builds one group per specialty, definition and granularity. For each unit it takes its **most recent** record since `desde_anio` (default: current year minus 2) and sorts units from longest to shortest wait; `limit` is the number of units per group (default 10). Each unit states the `periodo` its value comes from, since not all of them publish at the same pace.
+**`/ranking`** builds one group per specialty, definition and granularity. For each unit it takes its **most recent** record since `desde_anio` (default: 2023; data from that year on is not considered historical) and sorts units from longest to shortest wait; `limit` is the number of units per group (default 10). Each unit states the `periodo` its value comes from, since not all of them publish at the same pace.
+
+**Search.** `especialidad`, `depto` and `municipio` ignore case and accents: `pediatria` matches `Pediatría`.
 
 **Warnings.** `/oportunidad` and `/ranking` include an `aviso` field: a text (in Spanish) when the value is unusual and could not be confirmed with the source, or `null`.
 

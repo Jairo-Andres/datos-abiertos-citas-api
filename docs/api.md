@@ -26,7 +26,9 @@ curl "https://datos-abiertos-citas-api.onrender.com/ranking?especialidad=medicin
 
 **`/resumen`** agrupa por los campos de `agrupar_por` (separados por coma: `departamento`, `municipio`, `especialidad`, `anio`, `periodo`, `tipo`; por defecto `municipio,especialidad,anio`) y **siempre** además por `tipo`, `definicion` y `granularidad`, para no mezclar números que no se pueden comparar. Cada grupo trae `dias_espera`, `metodo` (`ponderado` por citas si todos los registros traen citas; `simple` si alguno no, como Bogotá), `registros`, `registros_con_citas`, `citas`, `unidades` y `mediana_unidades`: la mediana entre unidades (primero el promedio simple de cada unidad en el grupo y luego la mediana de esos valores). Con `agrupar_por=periodo` cada unidad aporta un solo dato, así que es la mediana entre IPS de cada trimestre o semestre de Clicsalud: `/resumen?agrupar_por=periodo&tipo=ips&depto=Antioquia&especialidad=odonto`.
 
-**`/ranking`** arma un grupo por especialidad, definición y granularidad. De cada unidad toma su registro **más reciente** desde `desde_anio` (por defecto, el año actual menos 2) y las ordena de mayor a menor espera; `limit` es el número de unidades por grupo (10 por defecto). Cada unidad dice de qué `periodo` es su dato, porque no todas publican al mismo ritmo.
+**`/ranking`** arma un grupo por especialidad, definición y granularidad. De cada unidad toma su registro **más reciente** desde `desde_anio` (por defecto, 2023: desde ese año los datos no se consideran históricos) y las ordena de mayor a menor espera; `limit` es el número de unidades por grupo (10 por defecto). Cada unidad dice de qué `periodo` es su dato, porque no todas publican al mismo ritmo.
+
+**Búsqueda.** `especialidad`, `depto` y `municipio` no distinguen mayúsculas ni tildes: `pediatria` encuentra `Pediatría`.
 
 **Avisos.** `/oportunidad` y `/ranking` traen el campo `aviso`: un texto cuando el valor es inusual y no se pudo confirmar con la fuente, o `null`. El detalle está en [verificacion.md](verificacion.md).
 

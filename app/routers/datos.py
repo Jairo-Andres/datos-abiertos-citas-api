@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.avisos import aviso
+from app.busqueda import igual
 from app.db import get_session
 from app.historico import datasets_historicos
 from app.models import Hospital, Oportunidad
@@ -14,8 +15,8 @@ router = APIRouter(tags=["datos"])
 
 @router.get("/hospitales", response_model=list[HospitalOut])
 def hospitales(
-    depto: str | None = Query(None, description="Departamento, sin importar mayúsculas"),
-    municipio: str | None = Query(None, description="Municipio, sin importar mayúsculas"),
+    depto: str | None = Query(None, description="Departamento, sin importar mayúsculas ni tildes"),
+    municipio: str | None = Query(None, description="Municipio, sin importar mayúsculas ni tildes"),
     tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
@@ -23,9 +24,9 @@ def hospitales(
 ):
     consulta = select(Hospital).order_by(Hospital.nombre).limit(limit).offset(offset)
     if depto:
-        consulta = consulta.where(func.lower(Hospital.departamento) == depto.lower())
+        consulta = consulta.where(igual(Hospital.departamento, depto))
     if municipio:
-        consulta = consulta.where(func.lower(Hospital.municipio) == municipio.lower())
+        consulta = consulta.where(igual(Hospital.municipio, municipio))
     if tipo:
         consulta = consulta.where(Hospital.tipo.in_(lista_tipos(tipo)))
     historicos = datasets_historicos(session)
@@ -43,8 +44,8 @@ def especialidades(session: Session = Depends(get_session)):
 @router.get("/oportunidad", response_model=Pagina)
 def oportunidad(
     especialidad: str | None = Query(None, description="Coincidencia parcial, p. ej. 'gine'"),
-    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas"),
-    municipio: str | None = Query(None, description="Municipio exacto, sin importar mayúsculas"),
+    depto: str | None = Query(None, description="Departamento exacto, sin importar mayúsculas ni tildes"),
+    municipio: str | None = Query(None, description="Municipio exacto, sin importar mayúsculas ni tildes"),
     tipo: str | None = Query(None, pattern=PATRON_TIPO, description=DESC_TIPO),
     hospital_id: int | None = None,
     definicion: str | None = Query(None, pattern="^(solicitud|fecha_deseada)$"),

@@ -102,3 +102,16 @@ def test_tipo_admite_varios_valores(client):
     assert client.get("/ranking", params={"tipo": "red,subred"}).json()["grupos"] == []
     assert client.get("/oportunidad", params={"tipo": "hospital,"}).status_code == 422
     assert client.get("/oportunidad", params={"tipo": "hospital,otro"}).status_code == 422
+
+
+def test_busqueda_sin_tildes_ni_comodines(client):
+    def total(ruta, **params):
+        cuerpo = client.get(ruta, params=params).json()
+        return len(cuerpo) if isinstance(cuerpo, list) else cuerpo["total"]
+
+    for texto in ("pediatria", "PEDIATRÍA", "pediatri\u0301a"):
+        assert total("/oportunidad", especialidad=texto) == 1
+    assert total("/oportunidad", municipio="popayan") == total("/oportunidad", municipio="Popayán") == 2
+    assert total("/resumen", municipio="popayan") == 2
+    assert total("/hospitales", municipio="POPAYAN") == 1
+    assert total("/oportunidad", especialidad="%") == total("/oportunidad", especialidad="_") == 0
