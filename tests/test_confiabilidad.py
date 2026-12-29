@@ -96,6 +96,7 @@ def test_etl_carga_las_fuentes_buenas_y_sale_con_1_si_alguna_falla(monkeypatch):
         assert s.query(Oportunidad).count() == 1
         carga = s.query(CargaETL).one()
         assert (carga.datasets_ok, carga.datasets_error) == (1, 1)
+        assert [(f.dataset_id, f.unidad) for f in carga.fallos] == [("malo-0002", "Hospital malo")]
 
     monkeypatch.setattr(etl_run, "FUENTES", [buena])
     assert etl_run.main(["--local"]) == 0

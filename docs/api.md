@@ -8,8 +8,9 @@
 |---|---|
 | `GET /` | Página con ejemplos en vivo y panel de estado |
 | `GET /docs` | Documentación interactiva (OpenAPI) |
-| `GET /health` | Estado de la API y de la base de datos |
-| `GET /estado` | Hospitales, registros, última carga del ETL y latencia p50/p95 |
+| `GET /health` | Estado de la API y de la base de datos: 200 si todo está bien, 503 si la base no responde |
+| `GET /vivo` | Solo confirma que la API está encendida, sin consultar la base |
+| `GET /estado` | Hospitales, registros, última carga del ETL (con las fuentes que fallaron) y latencia p50/p95 |
 | `GET /hospitales?depto=&municipio=&tipo=&limit=&offset=` | Unidades incluidas: hospitales, redes, subredes e IPS (100 por página, máximo 1000). `tipo` admite varios valores separados por coma, p. ej. `tipo=hospital,red,subred`, en todos los endpoints |
 | `GET /especialidades` | Especialidades disponibles |
 | `GET /oportunidad?especialidad=&depto=&municipio=&tipo=&hospital_id=&definicion=&desde_anio=&hasta_anio=&limit=&offset=` | Días promedio de espera por unidad, especialidad y periodo |
@@ -27,6 +28,8 @@ curl "https://datos-abiertos-citas-api.onrender.com/ranking?especialidad=medicin
 **`/resumen`** agrupa por los campos de `agrupar_por` (separados por coma: `departamento`, `municipio`, `especialidad`, `anio`, `periodo`, `tipo`; por defecto `municipio,especialidad,anio`) y **siempre** además por `tipo`, `definicion` y `granularidad`, para no mezclar números que no se pueden comparar. Cada grupo trae `dias_espera`, `metodo` (`ponderado` por citas si todos los registros traen citas; `simple` si alguno no, como Bogotá), `registros`, `registros_con_citas`, `citas`, `unidades` y `mediana_unidades`: la mediana entre unidades (primero el promedio simple de cada unidad en el grupo y luego la mediana de esos valores). Con `agrupar_por=periodo` cada unidad aporta un solo dato, así que es la mediana entre IPS de cada trimestre o semestre de Clicsalud: `/resumen?agrupar_por=periodo&tipo=ips&depto=Antioquia&especialidad=odonto`.
 
 **`/ranking`** arma un grupo por especialidad, definición y granularidad. De cada unidad toma su registro **más reciente** desde `desde_anio` (por defecto, 2023: desde ese año los datos no se consideran históricos) y las ordena de mayor a menor espera; `limit` es el número de unidades por grupo (10 por defecto). Cada unidad dice de qué `periodo` es su dato, porque no todas publican al mismo ritmo.
+
+**Caché y límite.** Los datos cambian una vez por semana, así que las respuestas se pueden guardar una hora (`Cache-Control`). Cada IP puede hacer 120 peticiones por minuto; si se pasa, la API responde 429 y `Retry-After` dice cuántos segundos esperar. `/health` y `/vivo` no tienen límite.
 
 **Búsqueda.** `especialidad`, `depto` y `municipio` no distinguen mayúsculas ni tildes: `pediatria` encuentra `Pediatría`.
 

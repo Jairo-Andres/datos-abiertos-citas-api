@@ -55,3 +55,16 @@ class CargaETL(Base):
     filas: Mapped[int] = mapped_column(Integer)
     datasets_ok: Mapped[int] = mapped_column(Integer)
     datasets_error: Mapped[int] = mapped_column(Integer)
+
+    fallos: Mapped[list["FalloETL"]] = relationship(order_by="FalloETL.id")
+
+
+class FalloETL(Base):
+    """Fuente que falló en una carga. Es tabla aparte para que create_all la agregue sin migrar cargas_etl."""
+
+    __tablename__ = "fallos_etl"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    carga_id: Mapped[int] = mapped_column(ForeignKey("cargas_etl.id"), index=True)
+    dataset_id: Mapped[str] = mapped_column(String(20))
+    unidad: Mapped[str] = mapped_column(String(200))

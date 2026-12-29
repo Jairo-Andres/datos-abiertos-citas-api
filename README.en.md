@@ -19,8 +19,9 @@ datos.gov.co and Bogotá's portal (one dataset per hospital, network or sub-netw
 |---|---|
 | `GET /` | Landing page with live examples and a status panel |
 | `GET /docs` | Interactive OpenAPI docs |
-| `GET /health` | API and database health |
-| `GET /estado` | Hospitals, records, last ETL run and p50/p95 latency |
+| `GET /health` | API and database health: 200 when fine, 503 when the database is down |
+| `GET /vivo` | Liveness only, no database query |
+| `GET /estado` | Hospitals, records, last ETL run (naming any failed source) and p50/p95 latency |
 | `GET /hospitales?depto=&municipio=&tipo=&limit=&offset=` | Units included: hospitals, networks, sub-networks and IPS (100 per page, max 1000). `tipo` accepts several comma-separated values, e.g. `tipo=hospital,red,subred`, on every endpoint |
 | `GET /especialidades` | Available specialties |
 | `GET /oportunidad?especialidad=&depto=&municipio=&tipo=&hospital_id=&definicion=&desde_anio=&hasta_anio=&limit=&offset=` | Average waiting days by unit, specialty and period |
@@ -30,6 +31,8 @@ datos.gov.co and Bogotá's portal (one dataset per hospital, network or sub-netw
 **`/resumen`** groups by the fields in `agrupar_por` (comma-separated: `departamento`, `municipio`, `especialidad`, `anio`, `periodo`, `tipo`; default `municipio,especialidad,anio`) and **always** also by `tipo`, `definicion` and `granularidad`, so numbers that can't be compared are never mixed. Each group returns `dias_espera`, `metodo` (`ponderado` = weighted by appointments when every record has them; `simple` otherwise, e.g. Bogotá), `registros`, `registros_con_citas`, `citas`, `unidades` and `mediana_unidades`: the median across units (first each unit's simple average within the group, then the median of those values). With `agrupar_por=periodo` each unit contributes one value, so it is the median across providers for each Clicsalud quarter or half-year: `/resumen?agrupar_por=periodo&tipo=ips&depto=Antioquia&especialidad=odonto`.
 
 **`/ranking`** builds one group per specialty, definition and granularity. For each unit it takes its **most recent** record since `desde_anio` (default: 2023; data from that year on is not considered historical) and sorts units from longest to shortest wait; `limit` is the number of units per group (default 10). Each unit states the `periodo` its value comes from, since not all of them publish at the same pace.
+
+**Cache and limits.** Data changes weekly, so responses can be cached for one hour (`Cache-Control`). Each IP gets 120 requests per minute; beyond that the API returns 429 with `Retry-After`. `/health` and `/vivo` are not limited.
 
 **Search.** `especialidad`, `depto` and `municipio` ignore case and accents: `pediatria` matches `Pediatría`.
 
@@ -93,7 +96,7 @@ Without `DATABASE_URL` everything uses SQLite at `data/local.db`. With Docker: `
 
 1. **Supabase (database).** Create a project and copy the connection string from *Project Settings → Database → Connection string*, **Session pooler** mode (Render has no IPv6, which Supabase's direct connection uses).
 2. **GitHub Actions (ETL).** In the repo: *Settings → Secrets and variables → Actions → New repository secret*, name `DATABASE_URL`. Under the *Variables* tab create `DB_SCHEMA` = `citas_api`. Run the **ETL semanal** workflow once by hand; it then runs every Monday. The **Keepalive diario** workflow uses the same secret: it queries the database every day so Supabase does not pause it, and fails (GitHub emails you) if the last ETL run is older than 8 days or the API does not respond.
-3. **Render (API).** *New → Web Service*, connect this repo, choose **Docker** and the **Free** plan. Add `DATABASE_URL` and `DB_SCHEMA` = `citas_api` under *Environment* and set *Health Check Path* to `/health`.
+3. **Render (API).** *New → Web Service*, connect this repo, choose **Docker** and the **Free** plan. Add `DATABASE_URL` and `DB_SCHEMA` = `citas_api` under *Environment* and set *Health Check Path* to `/vivo` (with `/health`, a database outage would make Render restart the API for nothing).
 
 **Own schema.** The Supabase database is shared with other projects, so this API's tables live in the `citas_api` schema. The API and the ETL create it if missing (`CREATE SCHEMA IF NOT EXISTS`) and every connection sets `search_path` to it. Without `DB_SCHEMA` the tables go to `public`; SQLite (local and tests) ignores it. If `/health` works but endpoints come back empty, check that `DB_SCHEMA` matches in Render and GitHub. On startup the API and the ETL enable RLS (with no policies) on their tables, so Supabase's `anon` and `authenticated` roles cannot read them even if someone exposes the schema in the REST API. The connection must use the `postgres` user (the tables' owner), which RLS does not apply to.
 
@@ -104,7 +107,7 @@ Secrets live only in Render and GitHub Secrets, never in the code.
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | First request takes 30–60 s | Render's free service sleeps after ~15 min idle | Expected; the landing page says so. Open the URL a minute before a demo |
-| `/health` returns `"db": "error"`, or the ETL or keepalive fail with `base de datos no disponible` / `la base no respondió` | Supabase **paused the project** (free tier: ~7 days idle) or the password changed | See *Supabase paused* below |
+| `/health` returns 503 with `"db": "error"`, or the ETL or keepalive fail with `base de datos no disponible` / `la base no respondió` | Supabase **paused the project** (free tier: ~7 days idle) or the password changed | See *Supabase paused* below |
 | GitHub email: **Keepalive diario** failed | The database did not respond, the last ETL run is older than 8 days, or the API is down | Open the run: the last `problema` line says which. Database → see below; ETL → see next row |
 | `/estado` shows an old last ETL run | The ETL workflow failed or GitHub disabled it (60 days without commits; the keepalive does not count as activity) | Check *Actions → ETL semanal*; re-enable and run it by hand |
 | GitHub email: **ETL semanal** failed (exit code 1) | A source still failed after 3 attempts (datos.gov.co down or a hospital changed its columns) | The other sources **were loaded**. The log names the failing one (`fuente con error`); rerun it if it was the network, or fix its function in `etl/transformar.py` |

@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -23,7 +23,7 @@ jobs:
           DB_SCHEMA: ${{ vars.DB_SCHEMA }}
         run: python -m etl.run --csv data/oportunidad_unificada.csv
       # Se sube aunque alguna fuente falle: el CSV trae las que sí se cargaron.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           if-no-files-found: warn

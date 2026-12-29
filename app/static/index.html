@@ -98,7 +98,9 @@
       fijar("e-api", h.status === "ok" ? "en línea" : "degradada", h.status === "ok");
       const e = await (await fetch("/estado")).json();
       fijar("e-hosp", e.hospitales); fijar("e-reg", e.registros);
+      const fallas = e.ultima_carga_etl?.fuentes_con_error ?? [];
       fijar("e-etl", e.ultima_carga_etl ? new Date(e.ultima_carga_etl.fecha).toLocaleDateString("es-CO") : "sin datos", !!e.ultima_carga_etl);
+      if (fallas.length) { const el = document.getElementById("e-etl"); el.className = "mal"; el.textContent += " · sin actualizar: " + fallas.map((f) => f.unidad).join(", "); }
       fijar("e-p95", e.metricas.latencia_ms_p95 + " ms");
     } catch { fijar("e-api", "sin respuesta", false); }
   })();

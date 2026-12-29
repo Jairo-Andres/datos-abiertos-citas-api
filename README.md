@@ -14,7 +14,7 @@
 
 ## Qué ofrece
 
-- **53.808 registros de 5.386 unidades** (hospitales, redes, subredes e IPS), al 21 de diciembre de 2026. El dato al día está en [`/estado`](https://datos-abiertos-citas-api.onrender.com/estado).
+- **53.823 registros de 5.386 unidades** (hospitales, redes, subredes e IPS), al 29 de diciembre de 2026. El dato al día está en [`/estado`](https://datos-abiertos-citas-api.onrender.com/estado).
 - **Datos recientes** de hospitales de Popayán, Aguadas, Neiva y Colón, la red de Pereira y las 4 subredes de Bogotá.
 - **Histórico 2016–2021** de Clicsalud, con lo que reportaron unas 5.400 IPS de todo el país.
 - **Comparaciones honestas:** cada registro dice cómo se midió, y la API nunca promedia definiciones o periodos distintos.

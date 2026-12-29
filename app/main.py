@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from app.config import APP_VERSION
 from app.db import Base, activar_rls, engine, preparar_schema
 from app.observability import LatenciaMiddleware, configurar_logs
+from app.proteccion import ProteccionMiddleware
 from app.routers import analisis, datos, health
 
 STATIC = Path(__file__).parent / "static"
@@ -27,6 +28,8 @@ app = FastAPI(
     version=APP_VERSION,
     lifespan=lifespan,
 )
+# El último en agregarse es el de más afuera: así un 429 también queda en las métricas y lleva CORS.
+app.add_middleware(ProteccionMiddleware)
 app.add_middleware(LatenciaMiddleware, logger=configurar_logs())
 # Solo lectura y datos públicos: se permite cualquier origen para que el dashboard la consuma.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])

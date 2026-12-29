@@ -2,16 +2,18 @@
 
 Casi todas vienen de [datos.gov.co](https://www.datos.gov.co) y corresponden a los indicadores de oportunidad de la Resolución 1552 de 2013 y de la Resolución 256 de 2016, que cada hospital publica por su cuenta. La red pública de Bogotá viene del portal de datos abiertos de Bogotá. Clicsalud es la excepción: es una fuente agregada del Ministerio de Salud (ver abajo). No existe un consolidado nacional actualizado: por eso este proyecto los unifica.
 
+Periodos cargados al 29 de diciembre de 2026.
+
 | Dataset | Hospital | Periodo | Formato original | Licencia |
 |---|---|---|---|---|
-| [5wj9-wrmj](https://www.datos.gov.co/d/5wj9-wrmj) | E.S.E. Hospital Susana López de Valencia (Popayán, Cauca) | ene-2022 a mar-2026, mensual | promedio mensual por especialidad | CC BY-SA 4.0 |
+| [5wj9-wrmj](https://www.datos.gov.co/d/5wj9-wrmj) | E.S.E. Hospital Susana López de Valencia (Popayán, Cauca) | ene-2022 a sep-2026, mensual | promedio mensual por especialidad | CC BY-SA 4.0 |
 | [mq52-ekyw](https://www.datos.gov.co/d/mq52-ekyw) | E.S.E. Hospital San José de Aguadas (Caldas) | ene a jun-2026 | una fila por cita; se agrega a promedio mensual | CC BY-SA 4.0 |
 | [2hbw-r639](https://www.datos.gov.co/d/2hbw-r639) | E.S.E. Hospital Universitario Hernando Moncaleano Perdomo (Neiva, Huila) | ene-2018 a dic-2024, mensual | promedio mensual de todo el hospital, sin especialidad | CC BY-SA 4.0 |
 | [jxjp-6542](https://www.datos.gov.co/d/jxjp-6542) | El mismo hospital de Neiva: indicadores de la Res. 256 de 2016 | 2016-S1 a 2024-S2, semestral | numerador y denominador por especialidad, en filas separadas | CC BY-SA 4.0 |
-| [dt6u-2gkm](https://www.datos.gov.co/d/dt6u-2gkm) | E.S.E. Hospital Pío XII de Colón (Putumayo) | 2021-T1 a 2026-T2, trimestral | promedio trimestral por especialidad | CC BY-SA 4.0 |
+| [dt6u-2gkm](https://www.datos.gov.co/d/dt6u-2gkm) | E.S.E. Hospital Pío XII de Colón (Putumayo) | 2021-T1 a 2026-T3, trimestral | promedio trimestral por especialidad | CC BY-SA 4.0 |
 | [k226-53hw](https://www.datos.gov.co/d/k226-53hw) | E.S.E. Salud Pereira (Risaralda), red municipal | 2015-S1 a 2026-S1, semestral | indicadores de calidad de la Res. 256; se usan los de medicina general y odontología | CC BY-SA 4.0 |
 | [thui-g47e](https://www.datos.gov.co/d/thui-g47e) | Clicsalud (Ministerio de Salud): unas 5.400 IPS públicas y privadas de 950 municipios | 2016-S1 a 2021-T3 (histórico) | resultado, numerador y denominador por IPS y periodo; solo medicina general y odontología | CC BY-SA 4.0 |
-| [8fpf-y7z5](https://www.datos.gov.co/d/8fpf-y7z5) → [portal de Bogotá](https://datosabiertos.bogota.gov.co/dataset/oportunidad-de-la-atencion-ambulatoria-red-publica-de-bogota-d-c) | Las 4 subredes de la red pública de Bogotá (Centro Oriente, Norte, Sur y Sur Occidente) | 2021-T1 a 2025-T1, trimestral (2025-T2 a T4 vienen vacíos en la fuente) | promedio trimestral por subred y especialidad complementaria, sin número de citas | CC BY 4.0 |
+| [8fpf-y7z5](https://www.datos.gov.co/d/8fpf-y7z5) → [portal de Bogotá](https://datosabiertos.bogota.gov.co/dataset/oportunidad-de-la-atencion-ambulatoria-red-publica-de-bogota-d-c) | Las 4 subredes de la red pública de Bogotá (Centro Oriente, Norte, Sur y Sur Occidente) | 2021-T1 a 2026-T2, trimestral | promedio trimestral por subred y especialidad complementaria, sin número de citas | CC BY 4.0 |
 
 ### Neiva por especialidad (Res. 256)
 
@@ -49,7 +51,7 @@ En datos.gov.co el registro `8fpf-y7z5` es solo un enlace: los datos están en e
 - La fila "Distrito" es el agregado de las cuatro subredes y **no se carga**, para no contar dos veces.
 - Trae 7 especialidades complementarias (Cardiología, Cirugía general, Fisiatría, Oftalmología, Ortopedia, Otorrinolaringología y Urología). Solo Cirugía general coincide con otros hospitales.
 - **No publica el número de citas**, así que no se puede ponderar ni aplicar el mínimo de citas.
-- Las filas sin días se descartan: 2025-T2 a T4 llegan vacíos en la fuente y en Sur Occidente falta una especialidad por trimestre entre 2024-T2 y 2025-T1.
+- Las filas sin días se descartan: en Sur Occidente falta una especialidad por trimestre entre 2024-T2 y 2025-T1.
 - El metadato define la espera desde la solicitud en días calendario, pero describe otra versión del dataset (especialidades básicas, semestral, desde 2016). Se asume que la fórmula es la misma (**por confirmar**).
 
 ### Revisado y descartado

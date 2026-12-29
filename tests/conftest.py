@@ -16,6 +16,7 @@ db.SessionLocal.configure(bind=db.engine)
 
 import app.main as main  # noqa: E402
 from app.historico import limpiar_cache  # noqa: E402
+from app.proteccion import limitador  # noqa: E402
 from app.models import Hospital, Oportunidad  # noqa: E402
 
 main.engine = db.engine
@@ -26,6 +27,7 @@ def client():
     db.Base.metadata.drop_all(db.engine)
     db.Base.metadata.create_all(db.engine)
     limpiar_cache()
+    limitador.reiniciar()
     with db.SessionLocal() as s:
         h1 = Hospital(nombre="Hospital A", departamento="Cauca", municipio="Popayán", dataset_id="x1", fuente_url="u1")
         h2 = Hospital(nombre="Hospital B", departamento="Huila", municipio="Neiva", dataset_id="x2", fuente_url="u2")

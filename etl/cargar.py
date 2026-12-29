@@ -2,7 +2,7 @@ import pandas as pd
 from sqlalchemy import delete, insert, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import CargaETL, Hospital, Oportunidad
+from app.models import CargaETL, FalloETL, Hospital, Oportunidad
 from etl.fuentes import Fuente
 
 
@@ -93,5 +93,8 @@ def cargar_multiunidad(session: Session, fuente: Fuente, df: pd.DataFrame) -> in
     return len(filas)
 
 
-def registrar_carga(session: Session, filas: int, ok: int, errores: int) -> None:
-    session.add(CargaETL(filas=filas, datasets_ok=ok, datasets_error=errores))
+def registrar_carga(session: Session, filas: int, ok: int, fallidas: list[Fuente]) -> None:
+    session.add(CargaETL(
+        filas=filas, datasets_ok=ok, datasets_error=len(fallidas),
+        fallos=[FalloETL(dataset_id=f.dataset_id, unidad=f.hospital) for f in fallidas],
+    ))

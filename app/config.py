@@ -5,4 +5,6 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///data/local.db")
 # Se ignora en SQLite.
 DB_SCHEMA = os.getenv("DB_SCHEMA", "public").strip() or "public"
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
-APP_VERSION = "0.1.0"
+# Peticiones por minuto y por IP a los endpoints de datos. El dashboard usa unas 10 por visita.
+LIMITE_POR_MINUTO = int(os.getenv("LIMITE_POR_MINUTO") or 120)
+APP_VERSION = "0.2.0"

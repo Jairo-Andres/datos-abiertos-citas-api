@@ -20,7 +20,7 @@ from app.db import Base, SessionLocal, activar_rls, engine, preparar_schema
 from app.observability import JsonFormatter
 from etl.cargar import cargar_fuente, cargar_multiunidad, registrar_carga
 from etl.extraer import descargar, descargar_bogota, leer_local
-from etl.fuentes import FUENTES
+from etl.fuentes import FUENTES, Fuente
 from etl.transformar import transformar
 
 RAW = Path("data/raw")
@@ -49,7 +49,8 @@ def main(argv: list[str] | None = None) -> int:
         log.error("base de datos no disponible", extra={"extra_campos": {"error": repr(e)}})
         return 2
 
-    total, ok, errores, partes = 0, 0, 0, []
+    total, ok, partes = 0, 0, []
+    fallidas: list[Fuente] = []
     crudos: dict[str, list[dict]] = {}  # varias unidades pueden salir del mismo archivo (Bogotá)
     with SessionLocal() as session:
         for fuente in FUENTES:
@@ -77,19 +78,19 @@ def main(argv: list[str] | None = None) -> int:
                 }})
             except Exception as e:  # una fuente caída no debe tumbar las demás
                 session.rollback()
-                errores += 1
+                fallidas.append(fuente)
                 log.error("fuente con error", extra={"extra_campos": {
                     "dataset": fuente.dataset_id, "unidad": fuente.hospital, "error": repr(e),
                 }})
-        registrar_carga(session, total, ok, errores)
+        registrar_carga(session, total, ok, fallidas)
         session.commit()
 
     if args.csv and partes:
         pd.concat(partes).to_csv(args.csv, index=False)
-    log.info("etl terminado", extra={"extra_campos": {"registros": total, "ok": ok, "errores": errores}})
+    log.info("etl terminado", extra={"extra_campos": {"registros": total, "ok": ok, "errores": len(fallidas)}})
     # Código distinto de 0 si falló cualquier fuente: GitHub Actions marca la ejecución en rojo y avisa
     # por correo. Las fuentes que sí funcionaron ya quedaron cargadas.
-    return 0 if errores == 0 else 1
+    return 1 if fallidas else 0
 
 
 if __name__ == "__main__":
